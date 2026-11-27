@@ -1,0 +1,41 @@
+import { useState } from 'preact/hooks';
+import { MarketPanel } from './MarketPanel';
+import { UpgradesPanel } from './UpgradesPanel';
+import { SettingsPanel } from './SettingsPanel';
+
+type Tab = 'market' | 'upgrades' | 'skills' | 'stats' | 'settings';
+
+const TABS: Array<{ id: Tab; label: string; soon?: string }> = [
+  { id: 'market', label: 'Market' },
+  { id: 'upgrades', label: 'Upgrades' },
+  { id: 'skills', label: 'Skills', soon: 'The Skill Tree arrives with Retiring.' },
+  { id: 'stats', label: 'Stats', soon: 'Stats are coming soon.' },
+  { id: 'settings', label: '⚙' },
+];
+
+export function SidePanel() {
+  const [tab, setTab] = useState<Tab>('market');
+  const current = TABS.find((t) => t.id === tab)!;
+  return (
+    <aside class="side">
+      <nav class="tabs">
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            class={`tab ${tab === t.id ? 'active' : ''} ${t.soon ? 'soon' : ''}`}
+            onClick={() => setTab(t.id)}
+            title={t.id === 'settings' ? 'Settings' : t.label}
+          >
+            {t.label}
+          </button>
+        ))}
+      </nav>
+      <div class="panel">
+        {tab === 'market' && <MarketPanel />}
+        {tab === 'upgrades' && <UpgradesPanel />}
+        {tab === 'settings' && <SettingsPanel />}
+        {current.soon && <p class="muted center">{current.soon}</p>}
+      </div>
+    </aside>
+  );
+}
