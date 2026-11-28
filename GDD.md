@@ -1,7 +1,7 @@
 # SPUDLIKE — Game Design Document
 
 > **Working title:** *Spudlike* (a potato roguelike). Easy to change later.
-> **Version:** 1.2 · **Date:** 2026-11-28
+> **Version:** 1.4 · **Date:** 2026-11-28
 > **Roles:** Designer = the `potato-farming-f7` session · Coder = the `potato-farming-e9` session · Final say = the user
 > **Status:** Ready for implementation of Milestones M0–M1. Later milestones are designed in less detail and will be refined as we playtest.
 
@@ -153,7 +153,7 @@ Cost formula: `cost(level) = baseCost × growth^level` (level = current level, s
 
 | Upgrade | Effect per level | Max level | Base cost | Growth | Cost of last level | Total to max |
 |---|---|---|---|---|---|---|
-| **Field Size** | +1 grid side (3×3 → 12×12) | 9 | 40 | ×2.2 | 22.0K | 40.2K |
+| **Field Size** | +1 grid side (3×3 → 12×12) | 9 | 45 | ×2.2 | 22.0K | 40.2K |
 | **Watering Can** | Water brush (progression above) | 6 | 10 | ×3.5 | 5.3K | 7.3K |
 | **Seed Bag** ("seed distribution") | Plant brush | 6 | 15 | ×3.5 | 7.9K | 11.0K |
 | **Hoe** | Harvest brush; also clears Rocks in one swing | 6 | 20 | ×3.5 | 10.5K | 14.7K |
@@ -163,6 +163,8 @@ Cost formula: `cost(level) = baseCost × growth^level` (level = current level, s
 | **Sprinklers** | +1 sprinkler to place (§4.5) | 8 | 200 | ×1.8 | 12.2K | 27.3K |
 | **Farmhands** | +1 farmhand (§4.5) | 8 | 500 | ×1.6 | 13.4K | 35.0K |
 | | | | | | **All upgrades maxed** | **≈ 188.9K** |
+
+**Global cost multiplier (v1.4):** every base cost in this table is multiplied by `upgradeCostMultiplier = 0.9` (balance.ts), so the real total to max everything is ≈ 172K.
 
 **Run ceiling (v1.2).** Buying everything in a run should cost roughly **150–200K coins**, so a perfect bot can max out at ~13–15 min of run 1. Income then levels off, and the best moment to retire follows soon after (target ~15–25 min for the bot, ~20–30 min for humans). Later runs reach the ceiling sooner, and the Skill Tree raises the ceiling through multipliers and extra levels (e.g. Bigger Barn adds 3 Field Size levels on the same curve: 53K / 117K / 258K). If later content needs more coin sinks, they come from the 🪙 nodes and new upgrades, not from making these curves steeper.
 
@@ -183,7 +185,7 @@ Upgrades are shown in an **Upgrades** panel as cards: name, level, current → n
 ## 5. Prestige: Retiring (Layer 1)
 
 ### 5.1 Retire
-- Voluntary. The player can **Retire** once they've earned **≥ `retireThreshold` coins in the current run** (base **25,000**, v0.8: was 10K; lifetime coins earned this run, not current balance) **and** the retire would grant **≥ 1 ✨**.
+- Voluntary. The player can **Retire** once they've earned **≥ `retireThreshold` coins in the current run** (base **50,000**, v1.4; was 25K in v0.8 and 10K in v0.1; lifetime coins earned this run, not current balance) **and** the retire would grant **≥ 1 ✨**.
 - **Golden Spuds are based on all-time coins** (v0.8, replaces the per-run formula):
   - `L_before` = all coins ever earned in **previous** runs; `L_after` = `L_before + runCoinsEarned`.
   - `rawGain = ( sqrt(L_after / 1000) − sqrt(L_before / 1000) ) × gsGainMult + gsFraction`
@@ -197,7 +199,7 @@ Upgrades are shown in an **Upgrades** panel as cards: name, level, current → n
 - **Flavour:** a short "Retirement party" screen with run stats (time, potatoes harvested, coins earned, best potatoes/sec), a confetti shower of potatoes, then the Skill Tree opens, then "Start new farm".
 
 ### 5.1a Retire flow, step by step (v0.5)
-1. **Retire button** (top bar): always visible. Below the retire threshold it's disabled, and its tooltip shows the progress ("4.2K / 25.0K coins earned this run"). Above the threshold but with a gain of 0 ✨, the tooltip says "Earn X more coins this run for your first ✨". Once available it's highlighted and shows "Retire +N ✨". A gentle pulse plays the first time it becomes available.
+1. **Retire button** (top bar): always visible. Below the retire threshold it's disabled, and its tooltip shows the progress ("4.2K / 50.0K coins earned this run"). Above the threshold but with a gain of 0 ✨, the tooltip says "Earn X more coins this run for your first ✨". Once available it's highlighted and shows "Retire +N ✨". A gentle pulse plays the first time it becomes available.
 2. **Confirm dialog:** "Retire and start a new farm?" It lists what you **gain** (+N ✨) and what **resets** (coins, potatoes, upgrades, field, coin-priced 🪙 nodes) vs what **you keep** (✨, Skill Tree). Buttons: `Retire` / `Keep farming`. Includes a "Don't ask again" checkbox, saved in settings.
 3. **Retirement party screen:** run stats (run #, time, potatoes harvested, coins earned, best coins/sec, run seed) and a potato-confetti burst (skipped with reduce-motion). Button: `Spend Golden Spuds →`.
 4. **Skill Tree, full screen,** in "between runs" mode. The header shows ✨ to spend, and a big `Start New Farm` button is always visible.
@@ -416,6 +418,33 @@ One event every ~2–4 min, announced with a small banner:
 - **Skill Tree:** each ring has its own background tint and node colour, getting stranger with each ring.
 - Respect **reduce-motion** (OS setting and in-game toggle).
 
+### 10.1 Sprite sheet: user-drawn art (v1.3)
+The art is currently drawn in code. The user is drawing replacement sprites. The game loads any PNG it finds in `Assets/sprites/` by file name and **falls back to the code-drawn version** for any file that's missing, so sprites can be replaced one at a time.
+
+**Size rules**
+- One field tile is **48 game units** and shows at **up to 96 screen pixels**. So draw tile-sized sprites at **96×96 px** (2× resolution, crisp at max zoom).
+- **Pixel-art option:** draw at **48×48** (or 24×24) and set `art.pixelArt = true`. The game then scales with nearest-neighbour (no blur). Whichever size you use, all tile sprites must be the same size.
+- PNG with transparency. Every overlay sprite is drawn **centred on the tile**, so leave empty space where the soil should show through.
+
+| File (`Assets/sprites/…`) | Size (2× / pixel) | Layer | Notes |
+|---|---|---|---|
+| `soil.png` | 96 / 48 | ground (opaque) | Empty tilled plot. Fills the whole tile; the game leaves a ~1.5 px gap between tiles, so draw edge to edge |
+| `soil_dry.png` | 96 / 48 | ground | Planted but not watered (paler) |
+| `soil_wet.png` | 96 / 48 | ground | Watered (darker, wet) |
+| `fertile.png` | 96 / 48 | overlay on ground | Sparkle/marking for Fertile plots (the game also darkens the soil slightly) |
+| `crop_0_seed.png` | 96 / 48 | overlay | Seed mound, just planted |
+| `crop_1_sprout.png` | 96 / 48 | overlay | Small sprout |
+| `crop_2_leafy.png` | 96 / 48 | overlay | Leafy bush |
+| `crop_3_ready.png` | 96 / 48 | overlay | Flowering bush, ready to harvest (the game adds a bounce) |
+| `potato_peek.png` | 96 / 48 | overlay, under the bush | Potato peeking out of a ready crop. Draw it in **light grey/white**: the game tints it per variety (gold, tan, purple…) |
+| `rock.png` | 96 / 48 | overlay | Rock |
+| `rock_hit1.png`, `rock_hit2.png` | 96 / 48 | overlay | The rock after 1 and 2 hits (cracks). Optional: if missing, `rock.png` is reused |
+| `sprinkler.png` | 96 / 48 | overlay | Sprinkler head on a post |
+| `farmhand.png` | 48 / 24 | character | Little farmer, about half a tile. The game makes it hop |
+| `icon_potato.png`, `icon_coin.png`, `icon_golden_spud.png` | 64 / 32 | UI | Replace the 🥔 🪙 ✨ emoji in the top bar, cards and floaters |
+
+Later (as features ship): per-variety potato icons, skill tree node icons, weather/event art.
+
 ## 11. Sound
 - The core sim emits **game events** on an event bus (`plant`, `water`, `harvest`, `sell`, `buy`, `unlock`, `retire`, `event_start`). Audio only listens to these events and never touches game logic.
 - **Farm action click (v1.1, user-supplied asset `Assets/click.mp3`).** Plays whenever the **player** performs an action on the farm: plant, water, harvest, rock hit or clear, and placing or moving a sprinkler.
@@ -504,6 +533,8 @@ A debug panel (dev builds only, toggled with a hotkey): add coins/potatoes/GS, s
 ---
 
 ## 15. Changelog
+- **1.4 (2026-11-28):** The coder's v1.2 tuning results are written back (3 iterations within the approved levers): `upgradeCostMultiplier` 0.9, retire threshold 50K, Field Size base 45. Bot results: 5×5 3m45s ✅; Retire available 8m27s (accepted, since humans are likely ~10–12 min); Scenario A run-1 retire 24m10s ✅; no micro-runs ✅; ✨ rising every run ✅ (44 → 52 → 87).
+- **1.3 (2026-11-28):** Added §10.1, the sprite list and sizes for user-drawn art (96×96 tiles, or 48×48 pixel art), with fallback to code-drawn art per missing file.
 - **1.2 (2026-11-28):** Second balance pass. Run 1 never peaked because maxing every upgrade cost ~7e8 coins. All upgrade curves are flattened and capped so maxing everything costs ≈ 190K (§4.4 table, with totals). Market Stall: 10 levels at ×1.2. Fertilizer and Tilled Soil: 10 levels. Sprinklers and Farmhands: 8 levels. Field Size: base 40, growth ×2.2. Brushes: growth ×3.5.
 - **1.1 (2026-11-28):** User-supplied sound `Assets/click.mp3` plays on every player farm action: once per application, silent when nothing changes, throttled with pitch variation, never for automation (§11). Added volume/mute settings.
 - **1.0 (2026-11-28):** User decision: hold-to-farm is no longer free. It's unlocked by a new Ring 0 node, **Firm Grip** (3 levels, 2/4/8 ✨, repeat every 1000/500/250 ms), connected directly from The First Spud so it can be bought after the first Retire. Without it, farming is click/drag with one application per plot per press. Auto's per-plot action choice stays in the base game. The bot model was updated to match.

@@ -9,6 +9,7 @@ import { formatRate } from '../core/format';
 import { fmt, useGame } from './hooks';
 import { retireDialogOpen } from './uiSignals';
 import { BALANCE } from '../data/balance';
+import { Icon } from './Icon';
 
 export function TopBar() {
   const g = useGame();
@@ -31,20 +32,25 @@ export function TopBar() {
   return (
     <header class="topbar">
       <div class="counter" title="Potatoes (per second, 10 s average)">
-        <span class="icon">🥔</span>
+        <span class="icon">
+          <Icon name="potato" />
+        </span>
         <span class="value">{fmt(totalPotatoes)}</span>
         <span class="rate">(+{formatRate(rates.potatoesPerSec, nf)}/s)</span>
       </div>
       <div class="counter" title="Coins (per second, 10 s average)">
         <span class="icon coin-icon">
-          🪙{sparkle > 0 && <span key={sparkle} class="sparkle" />}
+          <Icon name="coin" />
+          {sparkle > 0 && <span key={sparkle} class="sparkle" />}
         </span>
         <span class="value">{fmt(s.coins)}</span>
         <span class="rate">(+{formatRate(rates.coinsPerSec, nf)}/s)</span>
       </div>
       {(s.goldenSpuds.gt(0) || s.lifetime.retirements > 0) && (
         <div class="counter" title="Golden Spuds">
-          <span class="icon">✨</span>
+          <span class="icon">
+            <Icon name="golden_spud" />
+          </span>
           <span class="value">{fmt(s.goldenSpuds)}</span>
         </div>
       )}
@@ -79,7 +85,10 @@ function RetireButton() {
     >
       {p.available ? (
         <>
-          Retire <b>+{fmt(p.gs)} ✨</b>
+          Retire{' '}
+          <b>
+            +{fmt(p.gs)} <Icon name="golden_spud" />
+          </b>
           <span class="retire-next">next at {fmt(p.nextAt)}</span>
         </>
       ) : (

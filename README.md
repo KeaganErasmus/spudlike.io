@@ -51,6 +51,10 @@ tests/      Vitest unit tests for the core.
 scripts/    balance.ts: the headless balance bot.
 ```
 
+## Replacing the art
+
+Drop PNGs into `Assets/sprites/` using the file names in [GDD §10.1](GDD.md) (`soil.png`, `crop_3_ready.png`, `farmhand.png`, `icon_coin.png` and so on). Any file that's missing keeps the built-in drawing, so you can replace sprites one at a time. Tile sprites are 96×96 (farmhand 48, icons 64). For pixel art, draw at 48×48 and set `art.pixelArt = true` in `src/data/balance.ts` for crisp nearest-neighbour scaling. Restart `npm run dev` (or rebuild) after adding new files.
+
 ## Saves
 
 The game saves to `localStorage` every 10 s, on any purchase, when the tab is hidden, on pagehide, and before the desktop window closes. The previous good save is kept as a backup and loaded automatically if the main save is damaged. Without offline progress, time is frozen while the game is closed. Settings → Backup can export and import a save string.

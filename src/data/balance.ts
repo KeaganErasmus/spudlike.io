@@ -103,6 +103,11 @@ export const BALANCE = {
     autosaveSeconds: 10, // §12.5 (v0.3)
   },
 
+  /** §10.1 art: true = pixel-art sprites (48×48 sources, nearest-neighbour scaling, no blur). */
+  art: {
+    pixelArt: false as boolean,
+  },
+
   /** §3.4 juice. */
   juice: {
     maxAnimMs: 300,

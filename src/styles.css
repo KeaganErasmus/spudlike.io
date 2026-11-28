@@ -901,3 +901,11 @@ button.big {
 .crash button {
   color: var(--ink);
 }
+
+/* §10.1 user-drawn icons replacing emoji */
+.icon-img {
+  width: 1.15em;
+  height: 1.15em;
+  vertical-align: -0.2em;
+  object-fit: contain;
+}

@@ -1,5 +1,6 @@
 // Pixi field renderer + pointer input. Reads state and draws; input goes through driver.dispatch (§12.2 rule 4).
-import { Application, Container, Graphics, Text } from 'pixi.js';
+import { Application, Container, Graphics, Sprite, Text, type Texture } from 'pixi.js';
+import { loadSprites, textures, type SpriteName } from './sprites';
 // Lets Pixi run under the strict production CSP (no eval).
 import 'pixi.js/unsafe-eval';
 import { BALANCE } from '../data/balance';
@@ -72,14 +73,44 @@ function plotKey(p: Plot): string {
 interface TileView {
   root: Container; // positioned at tile centre
   ground: Graphics;
+  /** §10.1 sprite layers; each is hidden when its PNG is missing (the Graphics fallback draws instead). */
+  groundSpr: Sprite;
+  fertSpr: Sprite;
+  /** Everything that bounces/pops: potato_peek sprite, code-drawn crop, crop/rock/sprinkler sprite. */
+  cropLayer: Container;
+  peekSpr: Sprite;
   crop: Graphics;
+  cropSpr: Sprite;
   key: string;
   popUntil: number;
   phase: number;
 }
 
+/** Show `tex` on `spr` at `size` units (centred), or hide it. Returns whether a texture was shown. */
+function showSprite(spr: Sprite, tex: Texture | undefined, size: number): boolean {
+  if (!tex) {
+    spr.visible = false;
+    return false;
+  }
+  spr.texture = tex;
+  spr.visible = true;
+  spr.width = size;
+  spr.height = size;
+  spr.tint = 0xffffff;
+  return true;
+}
+
+const newSprite = (): Sprite => {
+  const s = new Sprite();
+  s.anchor.set(0.5);
+  s.visible = false;
+  return s;
+};
+
+const CROP_SPRITES: SpriteName[] = ['crop_0_seed', 'crop_1_sprout', 'crop_2_leafy', 'crop_3_ready'];
+
 interface Floater {
-  text: Text;
+  text: Container;
   born: number;
   life: number;
   vy: number;
@@ -117,7 +148,7 @@ export class FieldView {
   private sprinklerDrag: { id: number; from: [number, number] } | null = null;
   // Farmhand figures (§4.5): visual only; they hop to wherever the sim says they acted.
   private handLayer = new Container();
-  private handViews: Array<{ g: Graphics; fromX: number; fromY: number; toX: number; toY: number; start: number }> = [];
+  private handViews: Array<{ g: Container; fromX: number; fromY: number; toX: number; toY: number; start: number }> = [];
   private pointers = new Map<number, { x: number; y: number }>();
   private gesture: { dist: number; zoom: number; cx: number; cy: number; panX: number; panY: number } | null = null;
   private mousePan: { id: number; x: number; y: number; panX: number; panY: number } | null = null;
@@ -144,6 +175,13 @@ export class FieldView {
     this.bindInput();
     this.driver.bus.on((e) => this.onEvent(e));
     this.app.ticker.add(() => this.frame());
+    loadSprites()
+      .then(() => {
+        for (const tv of this.tiles.values()) tv.key = ''; // force redraw with sprites
+        for (const v of this.handViews) v.g.destroy();
+        this.handViews = [];
+      })
+      .catch((err) => console.warn('Sprite loading failed; using built-in art', err));
   }
 
   private get reduceMotion(): boolean {
@@ -191,10 +229,29 @@ export class FieldView {
         const root = new Container();
         root.position.set((x - f.minX + 0.5) * T, (y - f.minY + 0.5) * T);
         const ground = new Graphics();
+        const groundSpr = newSprite();
+        const fertSpr = newSprite();
+        const cropLayer = new Container();
+        const peekSpr = newSprite();
         const crop = new Graphics();
-        root.addChild(ground, crop);
+        const cropSpr = newSprite();
+        // peek sits under the bush whichever of them is a sprite
+        cropLayer.addChild(peekSpr, crop, cropSpr);
+        root.addChild(ground, groundSpr, fertSpr, cropLayer);
         this.tileLayer.addChild(root);
-        this.tiles.set(key(x, y), { root, ground, crop, key: '', popUntil: 0, phase: noise(x, y) * Math.PI * 2 });
+        this.tiles.set(key(x, y), {
+          root,
+          ground,
+          groundSpr,
+          fertSpr,
+          cropLayer,
+          peekSpr,
+          crop,
+          cropSpr,
+          key: '',
+          popUntil: 0,
+          phase: noise(x, y) * Math.PI * 2,
+        });
       }
     }
     if (sizeChanged) {
@@ -234,18 +291,30 @@ export class FieldView {
     let base = C.soil;
     if (p.kind === 'crop') base = p.watered ? C.soilWet : C.soilDry;
     if (p.fertile) base = shade(base, 0.82);
-    const h = T / 2 - 1.5;
-    g.roundRect(-h, -h, h * 2, h * 2, 6).fill(shade(base, n));
-    // furrows
-    for (let i = -1; i <= 1; i++) g.rect(-h + 6, i * 11 - 1, h * 2 - 12, 2).fill({ color: 0x000000, alpha: 0.07 });
-    if (p.fertile) {
-      // small sparkle (§8.1)
-      const sx = h - 9;
-      const sy = -h + 9;
-      g.moveTo(sx - 4, sy).lineTo(sx + 4, sy).moveTo(sx, sy - 4).lineTo(sx, sy + 4).stroke({ width: 1.5, color: C.sparkle, alpha: 0.9 });
+    const h = T / 2 - 1.5; // keeps the ~1.5 px gap between tiles
+    tv.peekSpr.visible = false;
+    tv.cropSpr.visible = false;
+    // Ground: soil / soil_dry / soil_wet sprite, or the code-drawn plot.
+    const groundName: SpriteName = p.kind === 'crop' ? (p.watered ? 'soil_wet' : 'soil_dry') : 'soil';
+    if (showSprite(tv.groundSpr, textures[groundName], h * 2)) {
+      if (p.fertile) tv.groundSpr.tint = 0xd1d1d1; // fertile soil is a little darker
+    } else {
+      g.roundRect(-h, -h, h * 2, h * 2, 6).fill(shade(base, n));
+      // furrows
+      for (let i = -1; i <= 1; i++) g.rect(-h + 6, i * 11 - 1, h * 2 - 12, 2).fill({ color: 0x000000, alpha: 0.07 });
     }
+    // Fertile marking: fertile.png overlay, or the code-drawn sparkle (§8.1).
+    if (p.fertile) {
+      if (!showSprite(tv.fertSpr, textures.fertile, T)) {
+        const sx = h - 9;
+        const sy = -h + 9;
+        g.moveTo(sx - 4, sy).lineTo(sx + 4, sy).moveTo(sx, sy - 4).lineTo(sx, sy + 4).stroke({ width: 1.5, color: C.sparkle, alpha: 0.9 });
+      }
+    } else tv.fertSpr.visible = false;
 
     if (p.kind === 'rock') {
+      const name: SpriteName = p.hits >= 2 ? 'rock_hit2' : p.hits >= 1 ? 'rock_hit1' : 'rock';
+      if (showSprite(tv.cropSpr, textures[name] ?? textures.rock, T)) return; // hit sprites are optional
       c.ellipse(0, 3, 16, 12).fill(C.rockDark);
       c.ellipse(-1, 0, 15, 11).fill(C.rock);
       c.ellipse(-5, -4, 5, 3).fill({ color: C.rockLight, alpha: 0.8 });
@@ -255,6 +324,7 @@ export class FieldView {
       return;
     }
     if (p.kind === 'sprinkler') {
+      if (showSprite(tv.cropSpr, textures.sprinkler, T)) return;
       // §3.2 sprinkler object: a little blue head on a post with spray arcs.
       c.rect(-2, -2, 4, 14).fill(0x6b6b6e);
       c.ellipse(0, 12, 9, 4).fill({ color: 0x000000, alpha: 0.18 });
@@ -270,6 +340,17 @@ export class FieldView {
     if (p.kind !== 'crop') return;
 
     const stage = stageOf(p);
+    if (stage === 3) {
+      // potato_peek is drawn light grey/white and tinted per variety
+      if (showSprite(tv.peekSpr, textures.potato_peek, T)) tv.peekSpr.tint = VARIETIES[p.variety].color;
+    }
+    if (showSprite(tv.cropSpr, textures[CROP_SPRITES[stage]], T)) {
+      if (stage === 3 && !tv.peekSpr.visible) {
+        const col = VARIETIES[p.variety].color; // code-drawn potato under a sprite bush
+        c.ellipse(6, 14, 8, 5.5).fill(col);
+      }
+      return;
+    }
     if (stage === 0) {
       c.ellipse(0, 6, 11, 6).fill(C.mound);
       c.ellipse(-3, 4, 4, 2).fill({ color: 0xffffff, alpha: 0.08 });
@@ -280,7 +361,7 @@ export class FieldView {
       c.ellipse(5, -4, 5, 3).fill(C.leaf);
     } else {
       // leafy bush (stage 2) / flowering (stage 3)
-      if (stage === 3) {
+      if (stage === 3 && !tv.peekSpr.visible) {
         const col = VARIETIES[p.variety].color;
         c.ellipse(6, 14, 8, 5.5).fill(col); // potato peeking out
         c.circle(4, 13, 1).fill(shade(col, 0.6));
@@ -383,7 +464,7 @@ export class FieldView {
           sx *= 1 + squash;
           sy *= 1 - squash * 0.8;
         }
-        tv.crop.scale.set(sx, sy);
+        tv.cropLayer.scale.set(sx, sy);
       }
     }
     this.drawOverlay();
@@ -408,6 +489,23 @@ export class FieldView {
     const hands = this.driver.game.state.farmhands;
     while (this.handViews.length < hands.length) {
       const h = hands[this.handViews.length];
+      let view: Container;
+      if (textures.farmhand) {
+        const spr = newSprite();
+        showSprite(spr, textures.farmhand, T / 2); // §10.1: about half a tile
+        view = spr;
+      } else {
+        view = this.drawFarmhand();
+      }
+      this.handLayer.addChild(view);
+      this.handViews.push({ g: view, fromX: h.x, fromY: h.y, toX: h.x, toY: h.y, start: 0 });
+    }
+    while (this.handViews.length > hands.length) this.handViews.pop()!.g.destroy();
+    this.positionHands(now, rm);
+  }
+
+  private drawFarmhand(): Graphics {
+    {
       const g = new Graphics();
       // little farmer: shadow, body, head, straw hat
       g.ellipse(0, 10, 7, 3).fill({ color: 0x000000, alpha: 0.25 });
@@ -415,10 +513,11 @@ export class FieldView {
       g.circle(0, -6, 5).fill(0xf0c8a0);
       g.ellipse(0, -10, 9, 3).fill(0xe8c45a);
       g.rect(-4, -14, 8, 4).fill(0xe8c45a);
-      this.handLayer.addChild(g);
-      this.handViews.push({ g, fromX: h.x, fromY: h.y, toX: h.x, toY: h.y, start: 0 });
+      return g;
     }
-    while (this.handViews.length > hands.length) this.handViews.pop()!.g.destroy();
+  }
+
+  private positionHands(now: number, rm: boolean): void {
     const HOP_MS = 250;
     this.handViews.forEach((v, i) => {
       const t = rm ? 1 : Math.min(1, (now - v.start) / HOP_MS);
@@ -436,10 +535,11 @@ export class FieldView {
     if (!ph || now - ph.start < BALANCE.juice.floaterMergeMs) return;
     this.pendingHarvest = null;
     const amt = Math.abs(ph.sum - Math.round(ph.sum)) < 1e-9 ? Math.round(ph.sum).toString() : ph.sum.toFixed(1);
-    this.float(ph.xs / ph.n, ph.ys / ph.n, `+${amt} 🥔`, 0xfff8e1, ph.n > 1 ? 18 : 16);
+    const icon = textures.icon_potato ? 'icon_potato' : undefined;
+    this.float(ph.xs / ph.n, ph.ys / ph.n, icon ? `+${amt}` : `+${amt} 🥔`, 0xfff8e1, ph.n > 1 ? 18 : 16, icon);
   }
 
-  private float(lx: number, ly: number, text: string, color = 0xfff8e1, size = 16): void {
+  private float(lx: number, ly: number, text: string, color = 0xfff8e1, size = 16, icon?: SpriteName): void {
     if (this.floaters.length > 80) {
       // too many at once (big brushes): drop the oldest
       const old = this.floaters.shift();
@@ -450,9 +550,22 @@ export class FieldView {
       style: { fontFamily: 'Nunito, sans-serif', fontWeight: '800', fontSize: size, fill: color, stroke: { color: 0x3a2412, width: 4 } },
     });
     t.anchor.set(0.5);
-    t.position.set(lx, ly - 10);
-    this.fxLayer.addChild(t);
-    this.floaters.push({ text: t, born: performance.now(), life: FLOAT_MS, vy: -0.6 });
+    let obj: Container = t;
+    const tex = icon ? textures[icon] : undefined;
+    if (tex) {
+      // §10.1: icon sprite after the number instead of an emoji
+      const box = new Container();
+      const spr = newSprite();
+      showSprite(spr, tex, size * 1.1);
+      t.anchor.set(1, 0.5);
+      spr.position.set(spr.width / 2 + 2, 0);
+      box.addChild(t, spr);
+      box.pivot.set((spr.width + 2) / 2 - t.width / 2, 0); // keep the pair centred
+      obj = box;
+    }
+    obj.position.set(lx, ly - 10);
+    this.fxLayer.addChild(obj);
+    this.floaters.push({ text: obj, born: performance.now(), life: FLOAT_MS, vy: -0.6 });
   }
 
   private onEvent(e: BusEvent): void {

@@ -5,6 +5,7 @@ import { buyMaxUpgrade, buyUpgrade, upgradeCost, upgradeMaxLevel, upgradeStatus 
 import { unlockedFeatures } from '../core/skills';
 import { computeStatsFor } from '../core/stats';
 import { fmt, useGame } from './hooks';
+import { Icon } from './Icon';
 
 export function UpgradesPanel() {
   const g = useGame();
@@ -47,7 +48,15 @@ export function UpgradesPanel() {
                 </>
               )}
             </div>
-            <div class="up-cost">{status === 'maxed' ? 'MAX' : `${fmt(upgradeCost(u.id, lvl))} 🪙`}</div>
+            <div class="up-cost">
+              {status === 'maxed' ? (
+                'MAX'
+              ) : (
+                <>
+                  {fmt(upgradeCost(u.id, lvl))} <Icon name="coin" />
+                </>
+              )}
+            </div>
           </button>
         );
         if (!buyMax) return card;
