@@ -58,7 +58,7 @@ export const BALANCE = {
 
   /** §4.4 run upgrades (GDD v1.2, balance pass #2): cost(level) = baseCost × upgradeCostMultiplier × growth^level. */
   upgrades: {
-    fieldSize: { baseCost: 45, growth: 2.2 }, // max level derived from fieldSizeMax (9, +3 with Bigger Barn)
+    fieldSize: { baseCost: 50, growth: 2.2 }, // max level derived from fieldSizeMax (9, +3 with Bigger Barn)
     wateringCan: { baseCost: 10, growth: 3.5, maxLevel: 6 },
     seedBag: { baseCost: 15, growth: 3.5, maxLevel: 6 },
     hoe: { baseCost: 20, growth: 3.5, maxLevel: 6 },
@@ -77,7 +77,7 @@ export const BALANCE = {
     scarecrows: { baseCost: 1500, growth: 2.5, maxLevel: 3 },
   },
   /** §4.4 v1.2 tuning lever: uniform multiplier on every upgrade's base cost (allowed range 0.5–2). */
-  upgradeCostMultiplier: 0.9,
+  upgradeCostMultiplier: 0.8,
 
   /** §4.7 Automation II tuning. */
   automation2: {

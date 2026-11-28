@@ -4,10 +4,11 @@ import { writeFileSync } from 'node:fs';
 import { BALANCE } from '../src/data/balance';
 import { UPGRADES } from '../src/data/upgrades';
 import { SKILL_NODES } from '../src/data/skillTree';
-import { createGame, newGameState, type Game } from '../src/core/game';
+import { createGame, drainEvents, newGameState, type Game } from '../src/core/game';
 import { applyAuto, autoActionFor, brushLevelFor, buyUpgrade, sell, setSeedReserve, upgradeCost, upgradeStatus } from '../src/core/actions';
-import { brushRect, brushSide, key } from '../src/core/field';
-import { placeSprinkler, sprinklersInHand } from '../src/core/automation';
+import { brushRect, brushSide, channelWaters, key } from '../src/core/field';
+import { coveredBySprinkler, placeSprinkler, sprinklersInHand } from '../src/core/automation';
+import { channelsInHand, placeChannel, placeScarecrow, scarecrowNear, scarecrowsInHand } from '../src/core/automation2';
 import { holdRepeatInterval } from '../src/core/hold';
 import { retire, retirePreview, startNewFarm } from '../src/core/prestige';
 import { ADJACENT, buyNode, NODE_BY_ID, nodeCost, nodeLevel, nodeStatus } from '../src/core/skills';
@@ -144,6 +145,56 @@ function placeSprinklers(g: Game): void {
   }
 }
 
+/** §4.7.2: place each channel on the interior grid line that newly waters the most crop/soil plots. */
+function placeChannels(g: Game): void {
+  const f = g.state.field;
+  while (channelsInHand(g) > 0) {
+    let best: { orient: 'h' | 'v'; line: number; n: number } | null = null;
+    for (const orient of ['h', 'v'] as const) {
+      const min = orient === 'h' ? f.minY : f.minX;
+      for (let line = min + 1; line < min + f.size; line++) {
+        if (g.state.channels.some((c) => c.orient === orient && c.line === line)) continue;
+        let n = 0;
+        for (const side of [line - 1, line])
+          for (let i = 0; i < f.size; i++) {
+            const x = orient === 'h' ? f.minX + i : side;
+            const y = orient === 'h' ? side : f.minY + i;
+            const p = f.plots[key(x, y)];
+            if ((p?.kind === 'soil' || p?.kind === 'crop') && !channelWaters(g.state.channels, x, y) && !coveredBySprinkler(g, x, y)) n++;
+          }
+        if (!best || n > best.n) best = { orient, line, n };
+      }
+    }
+    if (!best || best.n === 0 || !placeChannel(g, best.orient, best.line)) return;
+  }
+}
+
+/** Recent farmhand targets: counts of farmhand_act per plot, decayed each second (half-life ≈ 35 s). */
+const farmhandHeat = new Map<string, number>();
+const HEAT_DECAY = 0.98;
+function recordFarmhandTargets(g: Game): void {
+  for (const e of drainEvents(g)) if (e.type === 'farmhand_act') farmhandHeat.set(key(e.x, e.y), (farmhandHeat.get(key(e.x, e.y)) ?? 0) + 1);
+}
+
+/** §4.7.3: place each scarecrow on the soil plot whose 5×5 aura holds the most recent farmhand targets not already in an aura. */
+function placeScarecrows(g: Game): void {
+  const r = BALANCE.automation2.scarecrowRadius;
+  while (scarecrowsInHand(g) > 0) {
+    let best: { x: number; y: number; n: number } | null = null;
+    for (const [x, y, p] of plots(g)) {
+      if (p.kind !== 'soil') continue;
+      let n = 0;
+      for (let dy = -r; dy <= r; dy++)
+        for (let dx = -r; dx <= r; dx++) {
+          const h = farmhandHeat.get(key(x + dx, y + dy));
+          if (h && !scarecrowNear(g, x + dx, y + dy)) n += h;
+        }
+      if (!best || n > best.n) best = { x, y, n };
+    }
+    if (!best || best.n === 0 || !placeScarecrow(g, best.x, best.y)) return;
+  }
+}
+
 /** An inert node is still worth buying when it's the gateway to an active node the bot doesn't own yet (GDD v0.8). */
 function isUsefulGateway(g: Game, id: string): boolean {
   return (ADJACENT[id] ?? []).some((nb) => {
@@ -188,6 +239,8 @@ function simulateRun(g: Game, policy: RetirePolicy): Milestones {
   const m: Milestones = {};
   cursor.at = null;
   cursor.movedAt = -Infinity;
+  farmhandHeat.clear();
+  drainEvents(g);
   let t = 0;
   let peak = 0;
   let sinceEconomy = 1;
@@ -198,6 +251,7 @@ function simulateRun(g: Game, policy: RetirePolicy): Milestones {
   for (let step = 0; step < maxSteps; step++) {
     playerAction(g, t);
     tick(g, DT);
+    recordFarmhandTargets(g);
     t += DT;
     sinceEconomy += DT;
     if (sinceEconomy >= 1) {
@@ -207,6 +261,9 @@ function simulateRun(g: Game, policy: RetirePolicy): Milestones {
       sell(g, 'yukon', 'all');
       buyUpgrades(g, t, m);
       placeSprinklers(g);
+      placeChannels(g);
+      placeScarecrows(g);
+      for (const [k, h] of farmhandHeat) farmhandHeat.set(k, h * HEAT_DECAY);
       if (g.state.field.size >= 5) m.field5 ??= t;
       const p = retirePreview(g);
       if (p.available) {
@@ -350,6 +407,9 @@ function main(): void {
   lines.push('- Once a second it sells everything above the Seed Reserve. The bot raises the reserve to one seed per plot so it can always replant.');
   lines.push('- Buys the cheapest affordable upgrade, skipping brush upgrades already as big as the field.');
   lines.push('- Places sprinklers on the soil plot that newly covers the most plots.');
+  lines.push('- Places irrigation channels on the interior grid line that newly waters the most plots (not already watered by a sprinkler or channel).');
+  lines.push('- Places scarecrows on the soil plot whose 5×5 aura holds the most recent farmhand targets (decayed counts, half-life ≈ 35 s) outside existing auras.');
+  lines.push('- The tractor, combine and crop-duster need no placement: it just buys them.');
   lines.push('- Between runs, greedily buys the cheapest non-inert ✨ node, or an inert node that is the gateway to an unowned active node (e.g. Almanac Reader → Bigger Barn).');
   lines.push('');
   lines.push(
