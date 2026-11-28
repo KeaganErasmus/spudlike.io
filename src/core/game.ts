@@ -8,7 +8,7 @@ import { num, ZERO } from './num';
 import { computeStats } from './stats';
 import type { GameEvent, GameState, RateWindow, RunStats, Stats, UpgradeId } from './types';
 
-export const SAVE_VERSION = 6;
+export const SAVE_VERSION = 7;
 
 export interface Game {
   state: GameState;
@@ -79,6 +79,9 @@ export function newGameState(seed: number, now = 0): GameState {
     phase: 'farming',
     lastRetirement: null,
     farmhands: [],
+    tractor: null,
+    channels: [],
+    cropDuster: { timer: 0, col: 0 },
   };
   startRun(state, seed);
   return state;
@@ -96,6 +99,9 @@ export function startRun(state: GameState, seed: number): void {
   // Reset run state (incl. 🪙 coin nodes) before computing stats for the new run.
   state.run = emptyRun();
   state.farmhands = [];
+  // §4.7: tractor and channels are run upgrades (reset on Retire); the crop-duster restarts at the left column.
+  state.tractor = null;
+  state.channels = [];
   let stats = computeStats(state);
   // Muscle Memory: tool levels start at max(0, keptLevel).
   const keep = Math.max(0, Math.floor(stats.keepToolLevel));
@@ -110,6 +116,7 @@ export function startRun(state: GameState, seed: number): void {
   state.coins = num(stats.startingCoins); // Nest Egg
   state.selectedVariety = DEFAULT_VARIETY;
   state.field = createField(state, stats, stats.fieldSize);
+  state.cropDuster = { timer: 0, col: state.field.minX };
   // Pocket Sprinkler: free sprinklers (those that don't come from the Sprinklers upgrade) placed near the centre.
   for (let i = 0; i < stats.sprinklerCount; i++) placeStartingSprinkler(state);
 }

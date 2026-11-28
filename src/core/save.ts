@@ -65,6 +65,13 @@ const migrations: Record<number, (s: Record<string, unknown>) => void> = {
     s.gsFraction = 0;
   },
   // v5 → v6 (GDD v1.2 balance pass #2): upgrade caps were lowered; clamp levels above the new max.
+  // v6 → v7 (GDD v1.5 Automation II): tractor, irrigation channels, crop-duster state.
+  6: (s) => {
+    s.tractor = null;
+    s.channels = [];
+    const field = (s.field ?? {}) as { minX?: number };
+    s.cropDuster = { timer: 0, col: field.minX ?? 0 };
+  },
   5: (s) => {
     const ups = (s.upgrades ?? {}) as Record<string, number>;
     const skills = (s.skills ?? {}) as Record<string, number>;

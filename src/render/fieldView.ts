@@ -11,8 +11,19 @@ import { HoldSession, holdRepeatInterval } from '../core/hold';
 import type { Plot, Tool } from '../core/types';
 import type { Driver } from '../game/driver';
 import type { BusEvent } from '../game/bus';
-import { hover, osReduceMotion, placingSprinkler } from '../game/uiState';
+import { channelOrient, hover, osReduceMotion, placeMode } from '../game/uiState';
 import { moveSprinkler, placeSprinkler, sprinklersInHand } from '../core/automation';
+import {
+  channelsInHand,
+  moveChannel,
+  moveScarecrow,
+  placeChannel,
+  placeScarecrow,
+  scarecrowsInHand,
+  tractorPath,
+  tractorRows,
+} from '../core/automation2';
+import { isInteriorLine } from '../core/field';
 
 const T = BALANCE.field.tileSize;
 const MAX_TILE_SCREEN = 96;
@@ -65,6 +76,8 @@ function plotKey(p: Plot): string {
       return `r${p.hits}${p.fertile ? 'f' : ''}`;
     case 'sprinkler':
       return `k${p.fertile ? 'f' : ''}`;
+    case 'scarecrow':
+      return `w${p.fertile ? 'f' : ''}`;
     case 'crop':
       return `c${p.fertile ? 'f' : ''}${p.watered ? 'w' : ''}${stageOf(p)}${p.variety}`;
   }
@@ -144,8 +157,16 @@ export class FieldView {
   } | null = null;
   /** §3.4 v0.9: harvest floaters within floaterMergeMs merge into one "+N 🥔". */
   private pendingHarvest: { sum: number; xs: number; ys: number; n: number; start: number } | null = null;
-  /** Dragging a placed sprinkler to a new plot (§4.5). */
-  private sprinklerDrag: { id: number; from: [number, number] } | null = null;
+  /** Dragging a placed sprinkler or scarecrow to a new plot (§4.5, §4.7.3). */
+  private objectDrag: { id: number; from: [number, number]; kind: 'sprinkler' | 'scarecrow' } | null = null;
+  /** Dragging a placed irrigation channel to another grid line (§4.7.2). */
+  private channelDrag: { id: number; index: number } | null = null;
+  // §4.7 layers: channels sit on the grid lines; vehicles (tractor, crop-duster) drive above everything.
+  private channelLayer = new Container();
+  private channelKey = '';
+  private vehicleLayer = new Container();
+  private tractorView: { obj: Container; rows: number; sprite: boolean; facing: 1 | -1 } | null = null;
+  private planes: Array<{ obj: Container; x: number; start: number }> = [];
   // Farmhand figures (§4.5): visual only; they hop to wherever the sim says they acted.
   private handLayer = new Container();
   private handViews: Array<{ g: Container; fromX: number; fromY: number; toX: number; toY: number; start: number }> = [];
@@ -170,7 +191,7 @@ export class FieldView {
     });
     this.host.appendChild(this.app.canvas);
     this.app.canvas.style.touchAction = 'none';
-    this.world.addChild(this.tileLayer, this.overlay, this.handLayer, this.fxLayer);
+    this.world.addChild(this.tileLayer, this.channelLayer, this.overlay, this.handLayer, this.vehicleLayer, this.fxLayer);
     this.app.stage.addChild(this.world);
     this.bindInput();
     this.driver.bus.on((e) => this.onEvent(e));
@@ -180,6 +201,9 @@ export class FieldView {
         for (const tv of this.tiles.values()) tv.key = ''; // force redraw with sprites
         for (const v of this.handViews) v.g.destroy();
         this.handViews = [];
+        this.channelKey = '';
+        this.tractorView?.obj.destroy();
+        this.tractorView = null;
       })
       .catch((err) => console.warn('Sprite loading failed; using built-in art', err));
   }
@@ -323,6 +347,19 @@ export class FieldView {
       if (p.hits >= 2) c.moveTo(8, -6).lineTo(4, 1).lineTo(9, 7).stroke({ width: 1.5, color: 0x444448 });
       return;
     }
+    if (p.kind === 'scarecrow') {
+      if (showSprite(tv.cropSpr, textures.scarecrow, T)) return;
+      // §4.7.3 scarecrow: post, crossbar, straw body, pumpkin-ish head, hat
+      c.rect(-1.5, -6, 3, 22).fill(0x7a5230);
+      c.rect(-14, -4, 28, 3).fill(0x7a5230);
+      c.roundRect(-8, -4, 16, 14, 4).fill(0xc0392b);
+      c.circle(0, -11, 6).fill(0xf2d16b);
+      c.circle(-2, -12, 1).fill(0x3a2412);
+      c.circle(2, -12, 1).fill(0x3a2412);
+      c.ellipse(0, -16, 9, 2.5).fill(0x8d6e3f);
+      c.rect(-4, -21, 8, 5).fill(0x8d6e3f);
+      return;
+    }
     if (p.kind === 'sprinkler') {
       if (showSprite(tv.cropSpr, textures.sprinkler, T)) return;
       // §3.2 sprinkler object: a little blue head on a post with spray arcs.
@@ -386,10 +423,10 @@ export class FieldView {
   }
 
   /** Sprinkler coverage square centred on (x, y). */
-  private drawCoverage(x: number, y: number, ok: boolean): void {
+  private drawCoverage(x: number, y: number, ok: boolean, radius?: number): void {
     const g = this.driver.game;
     const f = g.state.field;
-    const r = Math.floor(g.stats.sprinklerRadius);
+    const r = radius ?? Math.floor(g.stats.sprinklerRadius);
     const x0 = (Math.max(f.minX, x - r) - f.minX) * T;
     const y0 = (Math.max(f.minY, y - r) - f.minY) * T;
     const x1 = (Math.min(f.minX + f.size - 1, x + r) - f.minX + 1) * T;
@@ -405,14 +442,30 @@ export class FieldView {
     const g = this.driver.game;
     const at = this.toPlot(this.cursor.x, this.cursor.y);
     if (!at) return;
-    // Sprinkler placement / move / hover shows the area it waters.
+    // Placement / move / hover shows the area an object covers.
     const here = getPlot(g.state.field, at[0], at[1]);
-    if (placingSprinkler.value || this.sprinklerDrag) {
+    const mode = placeMode.value;
+    if (mode === 'channel' || this.channelDrag) {
+      const orient = this.channelDrag ? g.state.channels[this.channelDrag.index]?.orient ?? channelOrient.value : channelOrient.value;
+      const line = this.nearestLine(orient);
+      if (line !== null) this.drawChannelLine(o, orient, line, this.channelLineFree(orient, line));
+      return;
+    }
+    const dragKind = this.objectDrag?.kind;
+    if (mode === 'sprinkler' || dragKind === 'sprinkler') {
       this.drawCoverage(at[0], at[1], here?.kind === 'soil');
+      return;
+    }
+    if (mode === 'scarecrow' || dragKind === 'scarecrow') {
+      this.drawCoverage(at[0], at[1], here?.kind === 'soil', BALANCE.automation2.scarecrowRadius);
       return;
     }
     if (!this.painting && here?.kind === 'sprinkler') {
       this.drawCoverage(at[0], at[1], true);
+      return;
+    }
+    if (!this.painting && here?.kind === 'scarecrow') {
+      this.drawCoverage(at[0], at[1], true, BALANCE.automation2.scarecrowRadius);
       return;
     }
     const tool = g.state.tool;
@@ -467,8 +520,11 @@ export class FieldView {
         tv.cropLayer.scale.set(sx, sy);
       }
     }
+    this.drawChannels();
     this.drawOverlay();
     this.drawHands(now, rm);
+    this.drawTractor();
+    this.drawPlanes(now);
     this.flushHarvestFloater(now);
     if (this.painting?.session.poll(now)) this.repeatHold();
     // floaters
@@ -528,6 +584,173 @@ export class FieldView {
       const off = ((i % 3) - 1) * 8;
       v.g.position.set(ax + (bx - ax) * t + 12 + off, ay + (by - ay) * t + 8 - hop);
     });
+  }
+
+  // ───────────── §4.7 Automation II drawing ─────────────
+
+  /** World-local point under the cursor. */
+  private cursorLocal(): [number, number] | null {
+    if (!this.cursor) return null;
+    const rect = this.app.canvas.getBoundingClientRect();
+    const s = this.world.scale.x;
+    return [(this.cursor.x - rect.left - this.world.position.x) / s, (this.cursor.y - rect.top - this.world.position.y) / s];
+  }
+
+  /** Nearest interior grid line to the cursor for an orientation (absolute coordinate), or null outside the field. */
+  private nearestLine(orient: 'h' | 'v'): number | null {
+    const p = this.cursorLocal();
+    if (!p) return null;
+    const f = this.driver.game.state.field;
+    const local = orient === 'h' ? p[1] : p[0];
+    const min = orient === 'h' ? f.minY : f.minX;
+    const line = Math.max(min + 1, Math.min(min + f.size - 1, min + Math.round(local / T)));
+    return isInteriorLine(f, orient, line) ? line : null;
+  }
+
+  private channelLineFree(orient: 'h' | 'v', line: number): boolean {
+    const cs = this.driver.game.state.channels;
+    return !cs.some((c, i) => c.orient === orient && c.line === line && i !== this.channelDrag?.index);
+  }
+
+  /** Local rectangle of a channel strip on a grid line. */
+  private channelRect(orient: 'h' | 'v', line: number, width: number): [number, number, number, number] {
+    const f = this.driver.game.state.field;
+    const len = f.size * T;
+    return orient === 'h' ? [0, (line - f.minY) * T - width / 2, len, width] : [(line - f.minX) * T - width / 2, 0, width, len];
+  }
+
+  private drawChannelLine(o: Graphics, orient: 'h' | 'v', line: number, ok: boolean): void {
+    const [x, y, w, h] = this.channelRect(orient, line, 10);
+    const col = ok ? 0x7cc4ff : 0xff8a7a;
+    o.roundRect(x, y, w, h, 4).fill({ color: col, alpha: 0.35 }).stroke({ width: 2, color: col, alpha: 0.9 });
+  }
+
+  /** Channels: channel.png segments tiled along the line (rotated for vertical lines), or code-drawn water. */
+  private drawChannels(): void {
+    const g = this.driver.game;
+    const f = g.state.field;
+    const k = `${f.minX},${f.minY},${f.size}|${g.state.channels.map((c) => c.orient + c.line).join(',')}`;
+    if (k === this.channelKey) return;
+    this.channelKey = k;
+    for (const ch of this.channelLayer.removeChildren()) ch.destroy();
+    const tex = textures.channel;
+    for (const c of g.state.channels) {
+      if (tex) {
+        for (let i = 0; i < f.size; i++) {
+          const spr = newSprite();
+          showSprite(spr, tex, T);
+          spr.height = T / 6;
+          if (c.orient === 'h') spr.position.set((i + 0.5) * T, (c.line - f.minY) * T);
+          else {
+            spr.rotation = Math.PI / 2;
+            spr.position.set((c.line - f.minX) * T, (i + 0.5) * T);
+          }
+          this.channelLayer.addChild(spr);
+        }
+      } else {
+        const gr = new Graphics();
+        const [x, y, w, h] = this.channelRect(c.orient, c.line, 7);
+        gr.roundRect(x, y, w, h, 3).fill(0x3f8fd2);
+        const [x2, y2, w2, h2] = this.channelRect(c.orient, c.line, 2);
+        gr.rect(x2, y2, w2, h2).fill({ color: 0xbfe6ff, alpha: 0.7 });
+        this.channelLayer.addChild(gr);
+      }
+    }
+  }
+
+  private makeTractor(rows: number): { obj: Container; sprite: boolean } {
+    const tex = rows > 1 ? textures.combine ?? textures.tractor : textures.tractor;
+    if (tex) {
+      const spr = newSprite();
+      showSprite(spr, tex, T);
+      spr.height = T * rows; // the combine is stretched to cover its rows
+      return { obj: spr, sprite: true };
+    }
+    // Code-drawn tractor facing right (red body, cabin, big rear wheel); a combine gets a tall yellow header.
+    const gr = new Graphics();
+    const hh = (T * rows) / 2;
+    if (rows > 1) {
+      gr.roundRect(12, -hh + 4, 8, hh * 2 - 8, 3).fill(0xe8c45a);
+      for (let yy = -hh + 8; yy < hh - 6; yy += 6) gr.rect(13, yy, 6, 2).fill(0xb8902e);
+    }
+    gr.ellipse(0, 12, 16, 4).fill({ color: 0x000000, alpha: 0.25 });
+    gr.roundRect(-14, -4, 26, 12, 3).fill(0xc0392b);
+    gr.roundRect(-12, -14, 12, 11, 2).fill(0xa93226);
+    gr.rect(-10, -12, 8, 6).fill({ color: 0xbfe6ff, alpha: 0.9 });
+    gr.circle(-8, 9, 7).fill(0x2b2b2b);
+    gr.circle(-8, 9, 3).fill(0x8d8d8f);
+    gr.circle(8, 10, 5).fill(0x2b2b2b);
+    gr.circle(8, 10, 2).fill(0x8d8d8f);
+    gr.rect(6, -12, 2, 8).fill(0x555555); // exhaust
+    return { obj: gr, sprite: false };
+  }
+
+  /** Tractor moves smoothly along its snake path; it faces its direction of travel. */
+  private drawTractor(): void {
+    const g = this.driver.game;
+    const t = g.state.tractor;
+    if (!t) {
+      if (this.tractorView) this.tractorView.obj.visible = false;
+      return;
+    }
+    const rows = tractorRows(g);
+    if (!this.tractorView || this.tractorView.rows !== rows) {
+      this.tractorView?.obj.destroy();
+      const made = this.makeTractor(rows);
+      this.vehicleLayer.addChild(made.obj);
+      this.tractorView = { ...made, rows, facing: 1 };
+    }
+    const v = this.tractorView;
+    v.obj.visible = true;
+    const path = tractorPath(g);
+    const L = path.length;
+    const i = Math.floor(t.pos) % L;
+    const frac = t.pos - Math.floor(t.pos);
+    const a = path[i];
+    const b = path[(i + 1) % L];
+    const jump = Math.abs(b[0] - a[0]) + Math.abs(b[1] - a[1]) > 1; // looping back to the first row: no slide
+    const [ax, ay] = this.plotCentreLocal(a[0], a[1]);
+    const [bx, by] = this.plotCentreLocal(b[0], b[1]);
+    v.obj.position.set(jump ? ax : ax + (bx - ax) * frac, jump ? ay : ay + (by - ay) * frac);
+    if (!jump && b[0] !== a[0]) v.facing = b[0] > a[0] ? 1 : -1;
+    v.obj.scale.x = Math.abs(v.obj.scale.x) * v.facing;
+  }
+
+  /** Crop-duster: a plane flies up the column it just treated. */
+  private drawPlanes(now: number): void {
+    const f = this.driver.game.state.field;
+    const DUR = 1400;
+    for (let i = this.planes.length - 1; i >= 0; i--) {
+      const p = this.planes[i];
+      const t = (now - p.start) / DUR;
+      if (t >= 1) {
+        p.obj.destroy();
+        this.planes.splice(i, 1);
+        continue;
+      }
+      const [lx] = this.plotCentreLocal(p.x, f.minY);
+      p.obj.position.set(lx, (f.size + 1) * T - t * (f.size + 2) * T);
+    }
+  }
+
+  private spawnPlane(x: number): void {
+    let obj: Container;
+    if (textures.crop_duster) {
+      const spr = newSprite();
+      showSprite(spr, textures.crop_duster, T);
+      obj = spr;
+    } else {
+      const gr = new Graphics(); // code-drawn plane facing up
+      gr.ellipse(0, 0, 5, 16).fill(0xf2c94c);
+      gr.roundRect(-18, -4, 36, 7, 3).fill(0xe2a23b);
+      gr.roundRect(-8, 11, 16, 4, 2).fill(0xe2a23b);
+      gr.circle(0, -6, 3).fill(0x6fb3e0);
+      gr.rect(-1, -18, 2, 3).fill(0x555555);
+      obj = gr;
+    }
+    obj.alpha = 0.95;
+    this.vehicleLayer.addChild(obj);
+    this.planes.push({ obj, x, start: performance.now() });
   }
 
   private flushHarvestFloater(now: number): void {
@@ -609,10 +832,14 @@ export class FieldView {
         }
         break;
       }
+      case 'duster_pass':
+        if (!this.reduceMotion) this.spawnPlane(e.x);
+        break;
       case 'new_farm':
       case 'loaded':
         for (const v of this.handViews) v.g.destroy();
         this.handViews = [];
+        this.channelKey = '';
         break;
       case 'out_of_seed': {
         // §3.4 v0.9: at most once per hold.
@@ -654,6 +881,10 @@ export class FieldView {
       'wheel',
       (e) => {
         e.preventDefault();
+        if (placeMode.value === 'channel' || this.channelDrag) {
+          channelOrient.value = channelOrient.value === 'h' ? 'v' : 'h'; // §4.7.2
+          return;
+        }
         this.zoom = Math.max(0.5, Math.min(3, this.zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1)));
       },
       { passive: false },
@@ -676,24 +907,47 @@ export class FieldView {
     if (this.pointers.size >= 2) {
       // second finger: switch from painting to pan/pinch. A two-finger gesture never farms (§3.4 v0.9).
       this.stopPainting();
-      this.sprinklerDrag = null;
+      this.objectDrag = null;
+      this.channelDrag = null;
       this.startGesture();
       return;
     }
     if (e.button !== 0) return;
     const at = this.toPlot(e.clientX, e.clientY);
     const g = this.driver.game;
-    // §4.5 sprinklers: placement mode, or grab a placed sprinkler to move it.
-    if (placingSprinkler.value) {
-      if (at) {
-        this.driver.dispatch((g) => placeSprinkler(g, at[0], at[1]));
-        if (sprinklersInHand(this.driver.game) <= 0) placingSprinkler.value = false;
-      } else placingSprinkler.value = false;
+    // §4.5 / §4.7 placement modes.
+    const mode = placeMode.value;
+    if (mode) {
+      if (mode === 'channel') {
+        const orient = channelOrient.value;
+        const line = this.nearestLine(orient);
+        if (line !== null) this.driver.dispatch((g) => placeChannel(g, orient, line));
+        if (channelsInHand(this.driver.game) <= 0) placeMode.value = null;
+      } else if (at) {
+        if (mode === 'sprinkler') this.driver.dispatch((g) => placeSprinkler(g, at[0], at[1]));
+        else this.driver.dispatch((g) => placeScarecrow(g, at[0], at[1]));
+        const left = mode === 'sprinkler' ? sprinklersInHand(this.driver.game) : scarecrowsInHand(this.driver.game);
+        if (left <= 0) placeMode.value = null;
+      } else placeMode.value = null;
       return;
     }
-    if (at && getPlot(g.state.field, at[0], at[1])?.kind === 'sprinkler') {
-      this.sprinklerDrag = { id: e.pointerId, from: at };
+    // Grab a placed sprinkler / scarecrow to move it.
+    const kindHere = at ? getPlot(g.state.field, at[0], at[1])?.kind : undefined;
+    if (at && (kindHere === 'sprinkler' || kindHere === 'scarecrow')) {
+      this.objectDrag = { id: e.pointerId, from: at, kind: kindHere };
       return;
+    }
+    // Grab a channel when pressing right on its grid line.
+    const local = this.cursorLocal();
+    if (local) {
+      const idx = g.state.channels.findIndex((c) => {
+        const [x, y, w, h] = this.channelRect(c.orient, c.line, 10);
+        return local[0] >= x && local[0] <= x + w && local[1] >= y && local[1] <= y + h;
+      });
+      if (idx >= 0) {
+        this.channelDrag = { id: e.pointerId, index: idx };
+        return;
+      }
     }
     // §3.4: the first application fires immediately; with Firm Grip the brush then repeats while held.
     this.stopPainting();
@@ -749,11 +1003,22 @@ export class FieldView {
     this.pointers.delete(e.pointerId);
     if (this.mousePan?.id === e.pointerId) this.mousePan = null;
     if (this.painting?.id === e.pointerId) this.stopPainting();
-    if (this.sprinklerDrag?.id === e.pointerId) {
-      const from = this.sprinklerDrag.from;
+    if (this.objectDrag?.id === e.pointerId) {
+      const { from, kind } = this.objectDrag;
       const to = this.toPlot(e.clientX, e.clientY);
-      this.sprinklerDrag = null;
-      if (to) this.driver.dispatch((g) => moveSprinkler(g, from[0], from[1], to[0], to[1]));
+      this.objectDrag = null;
+      if (to)
+        this.driver.dispatch((g) =>
+          kind === 'sprinkler' ? moveSprinkler(g, from[0], from[1], to[0], to[1]) : moveScarecrow(g, from[0], from[1], to[0], to[1]),
+        );
+    }
+    if (this.channelDrag?.id === e.pointerId) {
+      const { index } = this.channelDrag;
+      const c = this.driver.game.state.channels[index];
+      const orient = c?.orient ?? 'h';
+      const line = this.nearestLine(orient);
+      this.channelDrag = null;
+      if (c && line !== null) this.driver.dispatch((g) => moveChannel(g, index, orient, line));
     }
     if (this.pointers.size < 2) this.gesture = null;
     if (e.pointerType !== 'mouse') {

@@ -38,6 +38,13 @@ export function baseStats(): Stats {
     sentientChance: 0,
     cloneRate: 0,
     holdRepeatMs: 0,
+    tractorSpeed: 0,
+    tractorPlant: 0,
+    tractorWater: 0,
+    tractorRows: 1,
+    channelCount: 0,
+    scarecrowCount: 0,
+    cropDusterInterval: 0,
   };
 }
 

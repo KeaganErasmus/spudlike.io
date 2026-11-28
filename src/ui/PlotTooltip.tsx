@@ -24,6 +24,9 @@ export function PlotTooltip() {
   } else if (p.kind === 'sprinkler') {
     title = 'Sprinkler';
     line = 'Waters crops planted around it';
+  } else if (p.kind === 'scarecrow') {
+    title = 'Scarecrow Foreman';
+    line = 'Farmhands work 50% faster within 2 plots';
   } else {
     const v = VARIETIES[p.variety];
     title = v.name;

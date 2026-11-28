@@ -51,3 +51,45 @@ The user asked for the Skill Tree ("upgrades") next and wants to be able to look
 5. **Effects that depend on later systems** (Muscle Memory, Nest Egg, Night Shift, Pocket Sprinkler, Auto-Sell): should I build their data and stat hooks now and leave them inert until Retire and M2 exist?
 
 Meanwhile I'm building the parts that don't depend on these answers: the node data model and ownership, stat integration, and the pan/zoom tree UI shell.
+
+---
+
+## Coder handoff for future sessions (2026-11-28, end of session)
+
+### State of Automation II (GDD v1.5 §4.7, nodes in §6.3)
+**Done, tested and committed** (82 tests pass, build clean, smoke-tested in the app):
+- Core in `src/core/automation2.ts`:
+  - **Tractor**: snake path, continuous `pos`, acts when its centre enters a plot (Harvest → Plant above the reserve → Water), loops, rebuilds the path and resumes from the nearest point when the field grows. `source: 'auto'`.
+  - **Combine** (`tractorRows` stat = 3).
+  - **Channels**: on interior grid lines; both sides stay watered; also applied at planting time via `channelWaters` in `field.ts`.
+  - **Scarecrow**: a plot kind; a farmhand's interval after acting on a target within radius 2 is divided by 1.5; `isCrowImmune` hook for M4.
+  - **Crop-duster**: timer and column cursor, waters the column and adds +0.25 growth.
+- **Data**:
+  - six new upgrades in `upgrades.ts` with their unlock rules, and numbers in `balance.ts` (`upgrades.*`, `automation2`, `unlocks`)
+  - nodes `combine_harvester` and `crop_duster` in `skillTree.ts`
+  - new stats: `tractorSpeed`, `tractorPlant`, `tractorWater`, `tractorRows`, `channelCount`, `scarecrowCount`, `cropDusterInterval`
+- **Save v7**: migration 6 adds `tractor: null`, `channels: []` and `cropDuster`. A round-trip test covers all the new state.
+- **UI and rendering**:
+  - `placeMode` signal: `'sprinkler' | 'channel' | 'scarecrow'`. Keys 4/5/6 or the toolbar "×N" buttons.
+  - Channel placement highlights the nearest grid line; the wheel or **R** switches orientation; drag a channel line to move it.
+  - Drag sprinklers and scarecrows to move them.
+  - Tractor drawn smoothly; it flips on direction and has no slide on the loop jump. The combine is stretched to 3 rows.
+  - A plane flies up the column on each `duster_pass`.
+  - Sprites `tractor`, `combine`, `scarecrow`, `channel`, `crop_duster`, each with code-drawn fallbacks.
+
+**Not done yet (next coder session):**
+1. **Balance bot** (`scripts/balance.ts`) doesn't know Automation II yet. It already buys the new upgrades, because it buys the cheapest affordable one. It still needs to:
+   - place channels on the line that newly waters the most plots
+   - place scarecrows centred on the densest farmhand-target area
+2. **Re-tune** against the §13 bot targets, using only the three levers (`upgradeCostMultiplier` 0.5–2, `retireMinRunCoins` 15K–50K, Field Size base 25–80). Send the report and final numbers to the designer. Current values: 0.9 / 50K / 45.
+3. I only smoke-tested the channel and scarecrow placement UI with scripted calls. A human click-through is worth doing: hover line, R/wheel, drag a channel, drag a scarecrow.
+
+### Gotchas
+- **Dev server stale modules:** the native file watcher on this drive missed edits, and a stale module once gave a blank brown page. `vite.config.ts` now polls (`usePolling`). New files under `Assets/sprites/` still need a dev-server restart, because `import.meta.glob` is resolved at startup.
+- **Electron file://:** `fetch` of file:// URLs fails there. That's why sprites load through `<img>` (`src/render/sprites.ts`) and small assets such as `click.mp3` are inlined by Vite (under 4 KB).
+- **Save safety:** load goes main → backup → new game. Each attempt parses, migrates, hydrates and does a dry-run tick. Bad saves are kept under `spudlike-corrupt-<ts>`. Add a migration for every `SAVE_VERSION` bump; tests use the `SAVE_VERSION` constant.
+- **One application per press:** the base game has a single window per press. Firm Grip repeats it via `HoldSession` (`src/core/hold.ts`). Auto resolves per plot (`applyAuto`).
+- **Sound:** core emits `farm_action {source}` once per application that changed something. Only `'player'` clicks. Tractor, farmhands and the crop-duster emit `'auto'` or nothing.
+- **Tests derive numbers from `BALANCE`**, so retuning doesn't break them. Keep it that way.
+- **Windows shell:** `rm` prompts (aliased to `rm -i`), so use `rm -f`. Python writes CRLF in text mode, so watch out when reading file lists back in bash. Heredocs with `$` / backticks inside `python - <<'EOF'` work; complex edits are safer as a `.py` file in the scratchpad.
+- **Pushing:** the designer pushes on the user's request. Coder sessions commit locally and ask before any push.

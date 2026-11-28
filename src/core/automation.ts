@@ -1,5 +1,7 @@
 // §4.5 automation inside a run: Sprinklers, Farmhands, Auto-Sell. Pure and deterministic.
 import { VARIETY_IDS, type VarietyId } from '../data/varieties';
+import { BALANCE } from '../data/balance';
+import { scarecrowNear } from './automation2';
 import { getPlot, inField, isReady, key } from './field';
 import type { Game } from './game';
 import { num } from './num';
@@ -138,12 +140,13 @@ export function tickFarmhands(g: Game, dt: number): void {
     fh.timer -= dt;
     let n = 0;
     while (fh.timer <= 0 && n++ < MAX_ACTIONS_PER_TICK) {
-      fh.timer += interval;
       const t = farmhandTarget(g, fh.x, fh.y);
       if (!t) {
-        fh.timer = Math.max(fh.timer, 0); // idle: try again next interval
+        fh.timer = Math.max(fh.timer + interval, 0); // idle: try again next interval
         break;
       }
+      // §4.7.3: a target within a Scarecrow Foreman's aura is worked 50% faster (auras don't stack).
+      fh.timer += scarecrowNear(g, t.x, t.y) ? interval / BALANCE.automation2.scarecrowSpeedup : interval;
       actOnPlot(g, t.action, t.x, t.y);
       if (inField(g.state.field, t.x, t.y)) {
         fh.x = t.x;

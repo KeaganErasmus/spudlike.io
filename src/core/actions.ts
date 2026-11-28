@@ -2,7 +2,7 @@
 import { BALANCE } from '../data/balance';
 import { UPGRADE_BY_ID } from '../data/upgrades';
 import { VARIETIES, type VarietyId } from '../data/varieties';
-import { brushRect, getPlot, isReady, key } from './field';
+import { brushRect, channelWaters, getPlot, isReady, key } from './field';
 import { refreshStats, type Game } from './game';
 import { num, numMax, type Num, ZERO } from './num';
 import type { Action, Plot, Settings, Tool, UpgradeId } from './types';
@@ -19,7 +19,8 @@ export function autoActionFor(p: Plot | undefined): Action | null {
     case 'rock':
       return 'harvest'; // clearing rocks is part of Harvest (GDD v0.2 §3.2a)
     case 'sprinkler':
-      return null; // not plantable; moved by dragging (§4.5)
+    case 'scarecrow':
+      return null; // not plantable; moved by dragging (§4.5, §4.7.3)
     case 'crop':
       if (p.progress >= 1) return 'harvest';
       return p.watered ? null : 'water';
@@ -60,7 +61,7 @@ function hasSprinklerNear(g: Game, x: number, y: number): boolean {
   return false;
 }
 
-function plantOne(g: Game, x: number, y: number): 'ok' | 'skip' | 'no_seed' {
+export function plantOne(g: Game, x: number, y: number): 'ok' | 'skip' | 'no_seed' {
   const k = key(x, y);
   const p = g.state.field.plots[k];
   if (!p || p.kind !== 'soil') return 'skip';
@@ -69,12 +70,14 @@ function plantOne(g: Game, x: number, y: number): 'ok' | 'skip' | 'no_seed' {
   g.state.potatoes[v] = g.state.potatoes[v].sub(1);
   g.state.field.plots[k] = { kind: 'crop', fertile: p.fertile, variety: v, progress: 0, watered: false, lastVariety: p.lastVariety };
   // §4.5: a sprinkler waters a plot "the moment a seed is planted there".
-  if (g.state.field.plots[k].kind === 'crop' && hasSprinklerNear(g, x, y)) (g.state.field.plots[k] as { watered: boolean }).watered = true;
+  // §4.7.2: and so does an irrigation channel along either side.
+  if (g.state.field.plots[k].kind === 'crop' && (hasSprinklerNear(g, x, y) || channelWaters(g.state.channels, x, y)))
+    (g.state.field.plots[k] as { watered: boolean }).watered = true;
   g.events.push({ type: 'plant', x, y, variety: v });
   return 'ok';
 }
 
-function waterOne(g: Game, x: number, y: number): boolean {
+export function waterOne(g: Game, x: number, y: number): boolean {
   const p = getPlot(g.state.field, x, y);
   if (!p || p.kind !== 'crop' || p.watered || p.progress >= 1) return false;
   p.watered = true;
@@ -82,7 +85,7 @@ function waterOne(g: Game, x: number, y: number): boolean {
   return true;
 }
 
-function harvestOne(g: Game, x: number, y: number): boolean {
+export function harvestOne(g: Game, x: number, y: number): boolean {
   const k = key(x, y);
   const p = g.state.field.plots[k];
   if (!p) return false;

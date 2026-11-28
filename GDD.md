@@ -1,7 +1,7 @@
 # SPUDLIKE — Game Design Document
 
 > **Working title:** *Spudlike* (a potato roguelike). Easy to change later.
-> **Version:** 1.4 · **Date:** 2026-11-28
+> **Version:** 1.5 · **Date:** 2026-11-28
 > **Roles:** Designer = the `potato-farming-f7` session · Coder = the `potato-farming-e9` session · Final say = the user
 > **Status:** Ready for implementation of Milestones M0–M1. Later milestones are designed in less detail and will be refined as we playtest.
 
@@ -182,6 +182,43 @@ Upgrades are shown in an **Upgrades** panel as cards: name, level, current → n
 
 ---
 
+### 4.7 Advanced automation (v1.5, user request)
+These are coin upgrades in the Upgrades panel. Like every run upgrade they **reset on Retire**, and they're shown as "???" teasers until unlocked. All prices below are base prices before `upgradeCostMultiplier`.
+
+#### 4.7.1 Tractor
+A single tractor that **drives a snake path over the whole field**. It goes along row 1 left → right, steps down, goes along row 2 right → left, and so on. From the last row it loops back to the first.
+- **On every plot it enters**, it applies its attachments in order: **Harvest** a Ready crop → **Plant** Soil (only while potatoes > Seed Reserve, using the selected seed variety) → **Water** a Dry crop. A single pass can take an empty plot to planted and watered, and a ripe plot to harvested, replanted and watered.
+- It drives over **rocks, sprinklers, scarecrows and channels** without acting on them. It never clears rocks.
+- Its movement is continuous and smooth. It acts when its centre enters a plot. It faces its direction of travel, so the sprite flips on return rows.
+- **When the field grows,** the path is rebuilt for the new size and the tractor continues from the nearest path point.
+- It works alongside farmhands and players. It follows the core rule: one action per plot per sim tick.
+- Tractor actions are **automation** (`source: 'auto'`), so no click sound.
+
+| Upgrade | Unlock | Effect | Levels | Base cost | Growth |
+|---|---|---|---|---|---|
+| **Tractor** | Field Size ≥ 6×6 | Buys the tractor with a **Harvester** attachment. Speed 1.5 plots/s | 1 | 2,500 | — |
+| **Seeder** attachment | Tractor owned | The tractor also plants | 1 | 4,000 | — |
+| **Water Tank** attachment | Tractor owned | The tractor also waters | 1 | 3,500 | — |
+| **Tractor Engine** | Tractor owned | Speed 1.5 → 2 → 2.5 → 3 → 4 plots/s | 4 | 2,000 | ×1.6 |
+
+#### 4.7.2 Irrigation Channels
+Water channels dug along the **grid lines between plots**, not on the plots themselves, so they don't take up farm space. Each channel runs the **full length of the field**, horizontally or vertically, and extends automatically when the field grows.
+- **Every plot touching a channel** (the row or column on each side of the line) is **permanently watered**. Crops planted there start watered.
+- **Placement:** use the toolbar's "Channel ×N" button (key **5**). Hovering highlights the nearest grid line; the mouse wheel or **R** switches between horizontal and vertical; click places it. Drag a channel to move it. Channels may cross each other. They can't be placed on the outer border of the field.
+
+| Upgrade | Unlock | Effect | Levels | Base cost | Growth |
+|---|---|---|---|---|---|
+| **Irrigation Channels** | Field Size ≥ 5×5 and at least 1 Sprinkler bought | +1 channel to place | 4 | 2,500 | ×1.8 |
+
+#### 4.7.3 Scarecrow Foreman
+A placeable object that **occupies a plot**, like a sprinkler (move it by dragging; toolbar key **6**). Farmhands **act 50% faster** while their target plot is within radius 2 of a scarecrow (a 5×5 area), so their interval is divided by 1.5. Auras don't stack. Once random events exist (M4), scarecrows also keep **crows** off every plot in their area.
+
+| Upgrade | Unlock | Effect | Levels | Base cost | Growth |
+|---|---|---|---|---|---|
+| **Scarecrow Foreman** | First Farmhand bought | +1 scarecrow to place | 3 | 1,500 | ×2.5 |
+
+**Run ceiling impact:** these add ≈ 75K (base) to "everything maxed", so the bot pass needs re-tuning (§13 targets unchanged).
+
 ## 5. Prestige: Retiring (Layer 1)
 
 ### 5.1 Retire
@@ -269,7 +306,7 @@ Edges are listed **outward**, from the inner node to the outer one, and are undi
 **Ring gates and branch sectors (v0.6).** Each ring's branches start from **different points of the ring inside it**, so the tree fills the whole circle and no edges cross. A ring's capstone acts as a **gate**, not as a graph bottleneck: **nodes in an unrevealed ring can't be bought, even when they're path-adjacent to an owned node**. Buying Farmer's Pride reveals, and so unlocks, all of Ring 1, and every Ring 1 entry point becomes buyable at once. Likewise for Potato PhD and Ring 2. Branch sectors (0° = up, clockwise):
 | Branch | Ring 0 parent (angle) | Ring 1 nodes | Continues into Ring 2 |
 |---|---|---|---|
-| **Automation** | Pocket Sprinkler (~0°) | farmhand_union → sprinkler_mk2 → greenhouse, morning_dew | greenhouse → potato_battery → clone_vat, fry_pipeline → 🪙 lobbyist |
+| **Automation** | Pocket Sprinkler (~0°) | farmhand_union → sprinkler_mk2 → greenhouse, morning_dew, combine_harvester | greenhouse → potato_battery → clone_vat, fry_pipeline → 🪙 lobbyist; greenhouse → crop_duster |
 | **Varieties** | Farmer's Pride (~135°) | seed_catalogue → deep_roots → 🪙 county_fair; crop_rotation → **potato_phd** | potato_phd → glow_spuds → spud_steroids, sentient_spuds → **eyes_have_it** |
 | **Land** | Almanac Reader (~270°) | bigger_barn → compost_heap, trinket_pockets | compost_heap → mole_diplomacy → tuber_tunnels | Costs are `base × growth^level`. Effects listed in the table apply **per level**. Effects whose system doesn't exist yet are **inert**: the data and stat hooks exist, and the tooltip shows "*(coming in a later update)*".
 
@@ -297,10 +334,11 @@ Edges are listed **outward**, from the inner node to the outer one, and are undi
 | `deep_roots` | Deep Roots | 5 | 15 ×1.8 | Yield ×1.4 | county_fair | The roots go down. Way down. Something down there says hi. |
 | `county_fair` | 🪙 County Fair Blue Ribbon | 1 | **250K coins** (run-only leaf) | Sell price ×2 this run | — | First prize in the Potato Division. You were the only entrant. |
 | `crop_rotation` | Crop Rotation | 1 | 30 | A plot planted with a different variety than its last crop gets +50% yield (`cropRotationBonus` +0.5) | potato_phd | The soil gets bored too. |
-| `farmhand_union` | Union of Farmhands | 1 | 15 | Farmhand interval ×0.5 | sprinkler_mk2, morning_dew | Better pay, better hours, faster hoeing. |
+| `farmhand_union` | Union of Farmhands | 1 | 15 | Farmhand interval ×0.5 | sprinkler_mk2, morning_dew, combine_harvester | Better pay, better hours, faster hoeing. |
 | `morning_dew` | Morning Dew | 3 | 15 ×2 | Dry growth multiplier +0.15 (0.25 → 0.70) | — | Free water, delivered daily by the sky. |
 | `sprinkler_mk2` | Sprinkler Mk II | 1 | 35 | Sprinkler radius +1 (5×5) | greenhouse | Now with 178% more spray. |
-| `greenhouse` | Greenhouse | 1 | 60 | Immune to negative weather events | potato_battery | Weather is something that happens to other farmers. |
+| `greenhouse` | Greenhouse | 1 | 60 | Immune to negative weather events | potato_battery, crop_duster | Weather is something that happens to other farmers. |
+| `combine_harvester` | Combine Harvester | 1 | 45 | The tractor works **3 rows at once** (its row plus the rows above and below), and its snake path steps 3 rows at a time. Inert until the player owns a Tractor in the run | — | Like a tractor, but it went to college. |
 | `bigger_barn` | Bigger Barn | 1 | 20 | Field Size max +3 (to 15×15). The Field Size upgrade gains 3 more levels on the same cost curve | compost_heap, trinket_pockets | You bought the neighbour's field. The neighbour is unclear on how. |
 | `compost_heap` | Compost Heap | 3 | 20 ×2 | 10% chance that a harvested plot replants itself for free, same variety, watered state kept (`compostChance` +0.1) | mole_diplomacy | Yesterday's peels, tomorrow's potatoes. |
 | `trinket_pockets` | Trinket Pockets | 2 | 40 ×2 | Trinket slots +1 | — | Overalls with more pockets than seems legal. |
@@ -313,6 +351,7 @@ Edges are listed **outward**, from the inner node to the outer one, and are undi
 | `spud_steroids` | Very Enthusiastic Fertilizer | 5 | 200 ×2.2 | Yield ×2 | — | It's not steroids. It's enthusiasm. |
 | `sentient_spuds` | Sentient Spuds | 3 | 350 ×2 | Each Ready plot has a 5% chance each second to harvest itself into inventory and replant the same variety for free (`sentientChance` +0.05) | eyes_have_it | They've learned to plant themselves. They have not learned to stop. |
 | `potato_battery` | Potato Battery | 1 | 250 | Farmhands +1% speed per 1,000 stored potatoes (all varieties), capped at +200% | clone_vat, fry_pipeline | A potato powers a clock. A million potatoes power a farmhand. |
+| `crop_duster` | Crop-Duster Plane | 3 | 400 ×2.5 | Every **30 / 20 / 10 s** a plane flies over the next column (cycling left → right): it **waters** every crop in that column and adds **+25% growth progress** to every growing crop there. Automation, no click sound | — | The pilot is a potato. Nobody asked how. |
 | `clone_vat` | Clone Vat | 3 | 400 ×2.5 | Every 10 s, adds 1% of stored potatoes, per variety (`cloneRate` +0.01) | — | Every potato is unique. Except these ones. |
 | `fry_pipeline` | Fry Pipeline | 1 | 800 | Auto-Sell sends potatoes through a fryer queue first: ×3 value. Queue throughput gets detailed in M5 | potato_lobbyist | Why sell a potato when you can sell a fry? |
 | `potato_lobbyist` | 🪙 Potato Lobbyist | 1 | **1B coins** (run-only leaf) | Sell price ×5 this run | — | Big Potato has entered the chat. It's you. You are Big Potato. |
@@ -440,6 +479,10 @@ The art is currently drawn in code. The user is drawing replacement sprites. The
 | `rock.png` | 96 / 48 | overlay | Rock |
 | `rock_hit1.png`, `rock_hit2.png` | 96 / 48 | overlay | The rock after 1 and 2 hits (cracks). Optional: if missing, `rock.png` is reused |
 | `sprinkler.png` | 96 / 48 | overlay | Sprinkler head on a post |
+| `tractor.png` | 96 / 48 | vehicle | Tractor **facing right** (the game flips it on return rows). A combine harvester uses `combine.png` if present (96×96, the game stretches it to 3 rows tall); otherwise `tractor.png` |
+| `scarecrow.png` | 96 / 48 | overlay | Scarecrow Foreman |
+| `channel.png` | 96×16 / 48×8 | overlay | One horizontal segment of an irrigation channel, tiled along the line and rotated for vertical lines. Optional: code-drawn water by default |
+| `crop_duster.png` | 96 / 48 | vehicle | Plane **facing up** (it flies along columns) |
 | `farmhand.png` | 48 / 24 | character | Little farmer, about half a tile. The game makes it hop |
 | `icon_potato.png`, `icon_coin.png`, `icon_golden_spud.png` | 64 / 32 | UI | Replace the 🥔 🪙 ✨ emoji in the top bar, cards and floaters |
 
@@ -533,6 +576,7 @@ A debug panel (dev builds only, toggled with a hotkey): add coins/potatoes/GS, s
 ---
 
 ## 15. Changelog
+- **1.5 (2026-11-28):** User request for more automation. Added §4.7: **Tractor** (coin upgrade per run, user choice; snake path, Harvester/Seeder/Water Tank attachments, Engine speed), **Irrigation Channels** (placed on grid lines; permanently water adjacent plots) and **Scarecrow Foreman** (+50% farmhand speed in a 5×5 area; keeps crows away later). New skill nodes: **Combine Harvester** (Ring 1, 3-row tractor) and **Crop-Duster Plane** (Ring 2, waters and boosts one column on a timer). New sprites: tractor, combine, scarecrow, channel, crop_duster.
 - **1.4 (2026-11-28):** The coder's v1.2 tuning results are written back (3 iterations within the approved levers): `upgradeCostMultiplier` 0.9, retire threshold 50K, Field Size base 45. Bot results: 5×5 3m45s ✅; Retire available 8m27s (accepted, since humans are likely ~10–12 min); Scenario A run-1 retire 24m10s ✅; no micro-runs ✅; ✨ rising every run ✅ (44 → 52 → 87).
 - **1.3 (2026-11-28):** Added §10.1, the sprite list and sizes for user-drawn art (96×96 tiles, or 48×48 pixel art), with fallback to code-drawn art per missing file.
 - **1.2 (2026-11-28):** Second balance pass. Run 1 never peaked because maxing every upgrade cost ~7e8 coins. All upgrade curves are flattened and capped so maxing everything costs ≈ 190K (§4.4 table, with totals). Market Stall: 10 levels at ×1.2. Fertilizer and Tilled Soil: 10 levels. Sprinklers and Farmhands: 8 levels. Field Size: base 40, growth ×2.2. Brushes: growth ×3.5.

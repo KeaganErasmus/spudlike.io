@@ -1,7 +1,7 @@
 // Field grid helpers: stable coordinates, terrain generation, brushes.
 import { BALANCE } from '../data/balance';
 import { nextRandom } from './rng';
-import type { Field, GameState, Plot, Stats } from './types';
+import type { Channel, Field, GameState, Plot, Stats } from './types';
 
 export const key = (x: number, y: number): string => `${x},${y}`;
 
@@ -103,4 +103,21 @@ export function brushRect(field: Field, level: number, cx: number, cy: number): 
 
 export function isReady(p: Plot): boolean {
   return p.kind === 'crop' && p.progress >= 1;
+}
+
+// ───────────── §4.7.2 irrigation channels (on grid lines) ─────────────
+
+/** A channel line is valid only strictly inside the field (never on the outer border). */
+export function isInteriorLine(field: Field, orient: 'h' | 'v', line: number): boolean {
+  const min = orient === 'h' ? field.minY : field.minX;
+  return line > min && line < min + field.size;
+}
+
+/** Plots on both sides of the channel: rows line-1 and line ('h') or columns line-1 and line ('v'). */
+export function channelWaters(channels: Channel[], x: number, y: number): boolean {
+  for (const c of channels) {
+    const v = c.orient === 'h' ? y : x;
+    if (v === c.line - 1 || v === c.line) return true;
+  }
+  return false;
 }

@@ -15,5 +15,8 @@ export const osReduceMotion = signal(
   typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches,
 );
 
-/** §4.5: the player is placing a sprinkler (next click on soil places it). */
-export const placingSprinkler = signal(false);
+/** §4.5 / §4.7: what the next click places (null = farming). */
+export type PlaceMode = 'sprinkler' | 'channel' | 'scarecrow';
+export const placeMode = signal<PlaceMode | null>(null);
+/** §4.7.2 orientation for placing a channel (wheel or R switches). */
+export const channelOrient = signal<'h' | 'v'>('h');

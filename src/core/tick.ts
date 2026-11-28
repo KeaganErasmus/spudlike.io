@@ -5,6 +5,7 @@ import type { Game } from './game';
 import { ONE } from './num';
 import { tickRates } from './rates';
 import { tickAutoSell, tickFarmhands, waterAroundSprinklers } from './automation';
+import { tickCropDuster, tickTractor, waterChannels } from './automation2';
 
 export function tick(g: Game, dt: number): void {
   const s = g.state;
@@ -30,7 +31,10 @@ export function tick(g: Game, dt: number): void {
 
   // §4.5 automation
   waterAroundSprinklers(g);
+  waterChannels(g);
+  tickTractor(g, dt);
   tickFarmhands(g, dt);
+  tickCropDuster(g, dt);
   tickAutoSell(g, dt);
 
   // §3.5 Grandma: no whole potatoes, nothing planted, can't afford a seed potato.

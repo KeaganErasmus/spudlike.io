@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createGame, newGameState, startRun } from '../src/core/game';
+import { createGame, newGameState, SAVE_VERSION, startRun } from '../src/core/game';
 import { buyNode, nodeCost, nodeStatus, nodeVisibility, NODE_BY_ID, revealedRings, unlockedFeatures } from '../src/core/skills';
 import { num } from '../src/core/num';
 import { deserialize, serialize } from '../src/core/save';
@@ -157,7 +157,7 @@ describe('skill rules (§6.1)', () => {
     const migrated = deserialize(JSON.stringify(v1));
     expect(migrated.seedReserve.yukon).toBe(17);
     expect(migrated.seedReserve.russet).toBe(17);
-    expect(migrated.saveVersion).toBe(6);
+    expect(migrated.saveVersion).toBe(SAVE_VERSION);
     expect(migrated.skills).toEqual({});
     expect(migrated.run.coinNodes).toEqual({});
   });

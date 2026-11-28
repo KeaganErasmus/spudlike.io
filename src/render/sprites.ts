@@ -18,6 +18,11 @@ export type SpriteName =
   | 'rock_hit2'
   | 'sprinkler'
   | 'farmhand'
+  | 'scarecrow'
+  | 'tractor'
+  | 'combine'
+  | 'channel'
+  | 'crop_duster'
   | 'icon_potato'
   | 'icon_coin'
   | 'icon_golden_spud';

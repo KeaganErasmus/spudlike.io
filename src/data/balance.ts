@@ -67,12 +67,32 @@ export const BALANCE = {
     marketStall: { baseCost: 50, growth: 1.8, maxLevel: 10, sellPriceMul: 1.2 },
     sprinklers: { baseCost: 200, growth: 1.8, maxLevel: 8 },
     farmhands: { baseCost: 500, growth: 1.6, maxLevel: 8 },
+    // §4.7 Automation II (v1.5)
+    tractor: { baseCost: 2500, growth: 1, maxLevel: 1, speed: 1.5 },
+    seeder: { baseCost: 4000, growth: 1, maxLevel: 1 },
+    waterTank: { baseCost: 3500, growth: 1, maxLevel: 1 },
+    /** Speed added per Engine level, as totals: 1.5 → 2 → 2.5 → 3 → 4 plots/s. */
+    tractorEngine: { baseCost: 2000, growth: 1.6, maxLevel: 4, speedByLevel: [0.5, 1, 1.5, 2.5] },
+    channels: { baseCost: 2500, growth: 1.8, maxLevel: 4 },
+    scarecrows: { baseCost: 1500, growth: 2.5, maxLevel: 3 },
   },
   /** §4.4 v1.2 tuning lever: uniform multiplier on every upgrade's base cost (allowed range 0.5–2). */
   upgradeCostMultiplier: 0.9,
 
+  /** §4.7 Automation II tuning. */
+  automation2: {
+    scarecrowRadius: 2,
+    scarecrowSpeedup: 1.5,
+    cropDusterGrowth: 0.25,
+    /** Crop-Duster Plane interval (s) by node level 1 / 2 / 3. */
+    cropDusterIntervals: [30, 20, 10],
+    combineRows: 3,
+  },
+
   /** §4.4 teaser reveal conditions (used from M2). */
   unlocks: {
+    tractorFieldSizeLevel: 3, // 6×6
+    channelsFieldSizeLevel: 2, // 5×5 (+ ≥ 1 sprinkler bought)
     sprinklersRunCoins: 100,
     farmhandsFieldSizeLevel: 2,
   },

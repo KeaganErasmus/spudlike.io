@@ -4,8 +4,16 @@ import { VARIETIES, type VarietyId } from '../data/varieties';
 import { selectTool, selectVariety } from '../core/actions';
 import type { Tool } from '../core/types';
 import { fmt, useGame } from './hooks';
-import { placingSprinkler } from '../game/uiState';
+import { placeMode, type PlaceMode } from '../game/uiState';
 import { sprinklersInHand } from '../core/automation';
+import { channelsInHand, scarecrowsInHand } from '../core/automation2';
+import type { Game } from '../core/game';
+
+const PLACEABLES: Array<{ mode: PlaceMode; label: string; icon: string; key: string; owned: (g: Game) => number; inHand: (g: Game) => number; tip: string }> = [
+  { mode: 'sprinkler', label: 'Sprinkler', icon: '⛲', key: '4', owned: (g) => g.stats.sprinklerCount, inHand: sprinklersInHand, tip: 'Place a sprinkler (4). Drag a placed sprinkler to move it.' },
+  { mode: 'channel', label: 'Channel', icon: '〰', key: '5', owned: (g) => g.stats.channelCount, inHand: channelsInHand, tip: 'Dig a channel on a grid line (5). Wheel or R turns it. Drag a channel to move it.' },
+  { mode: 'scarecrow', label: 'Scarecrow', icon: '🧑‍🌾', key: '6', owned: (g) => g.stats.scarecrowCount, inHand: scarecrowsInHand, tip: 'Place a Scarecrow Foreman (6). Drag it to move it.' },
+];
 
 const TOOLS: Array<{ id: Tool; label: string; icon: string; key: string }> = [
   { id: 'auto', label: 'Auto', icon: '✋', key: 'Q' },
@@ -23,9 +31,9 @@ export function ToolBar() {
         {TOOLS.map((t) => (
           <button
             key={t.id}
-            class={`tool ${s.tool === t.id && !placingSprinkler.value ? 'active' : ''}`}
+            class={`tool ${s.tool === t.id && !placeMode.value ? 'active' : ''}`}
             onClick={() => {
-              placingSprinkler.value = false;
+              placeMode.value = null;
               driver.dispatch((g) => selectTool(g, t.id));
             }}
             title={`${t.label} (${t.key})`}
@@ -35,18 +43,21 @@ export function ToolBar() {
             <kbd>{t.key}</kbd>
           </button>
         ))}
-        {g.stats.sprinklerCount > 0 && (
+        {PLACEABLES.filter((p) => p.owned(g) > 0).map((p) => (
           <button
-            class={`tool ${placingSprinkler.value ? 'active' : ''}`}
-            disabled={!placingSprinkler.value && sprinklersInHand(g) <= 0}
-            onClick={() => (placingSprinkler.value = !placingSprinkler.value)}
-            title="Place a sprinkler (4). Drag a placed sprinkler to move it."
+            key={p.mode}
+            class={`tool ${placeMode.value === p.mode ? 'active' : ''}`}
+            disabled={placeMode.value !== p.mode && p.inHand(g) <= 0}
+            onClick={() => (placeMode.value = placeMode.value === p.mode ? null : p.mode)}
+            title={p.tip}
           >
-            <span class="tool-icon">⛲</span>
-            <span class="tool-label">Sprinkler ×{sprinklersInHand(g)}</span>
-            <kbd>4</kbd>
+            <span class="tool-icon">{p.icon}</span>
+            <span class="tool-label">
+              {p.label} ×{p.inHand(g)}
+            </span>
+            <kbd>{p.key}</kbd>
           </button>
-        )}
+        ))}
       </div>
       <label class="seed-select">
         <span>Seed:</span>

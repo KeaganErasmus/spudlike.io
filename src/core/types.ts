@@ -37,7 +37,19 @@ export type StatId =
   | 'sentientChance'
   | 'cloneRate'
   /** §3.4 v1.0: hold-to-farm repeat interval in ms; 0 = holding doesn't repeat (no Firm Grip). */
-  | 'holdRepeatMs';
+  | 'holdRepeatMs'
+  // §4.7 Automation II (v1.5)
+  /** Tractor speed in plots/s; 0 = no tractor. */
+  | 'tractorSpeed'
+  /** Tractor attachments as 0/1 flags (the Harvester comes with the tractor). */
+  | 'tractorPlant'
+  | 'tractorWater'
+  /** Rows the tractor works at once (1, or 3 with Combine Harvester). */
+  | 'tractorRows'
+  | 'channelCount'
+  | 'scarecrowCount'
+  /** Crop-Duster Plane interval in seconds; 0 = no plane. */
+  | 'cropDusterInterval';
 
 export type Stats = Record<StatId, number>;
 
@@ -77,13 +89,22 @@ export type UpgradeId =
   | 'tilledSoil'
   | 'marketStall'
   | 'sprinklers'
-  | 'farmhands';
+  | 'farmhands'
+  // §4.7 Automation II (v1.5)
+  | 'tractor'
+  | 'seeder'
+  | 'waterTank'
+  | 'tractorEngine'
+  | 'channels'
+  | 'scarecrows';
 
 /** §3.2 plot contents. A crop with progress >= 1 is Ready. */
 export type Plot =
   | { kind: 'soil'; fertile: boolean; lastVariety: VarietyId | null }
   | { kind: 'rock'; fertile: boolean; hits: number }
   | { kind: 'sprinkler'; fertile: boolean }
+  /** §4.7.3 Scarecrow Foreman: occupies a plot like a sprinkler. */
+  | { kind: 'scarecrow'; fertile: boolean }
   | {
       kind: 'crop';
       fertile: boolean;
@@ -145,6 +166,27 @@ export interface Farmhand {
   timer: number;
 }
 
+/**
+ * §4.7.1 tractor. `pos` is a continuous position along the snake path (cell index units, wraps at the end).
+ * `x, y` is the plot it last entered, used to resume from the nearest point when the path is rebuilt.
+ */
+export interface TractorState {
+  pos: number;
+  x: number;
+  y: number;
+  /** Field shape + row width the path was built for; a change means "rebuild and resume". */
+  pathKey: string;
+}
+
+/**
+ * §4.7.2 a channel on a grid line. 'h' = horizontal line between rows line-1 and line;
+ * 'v' = vertical line between columns line-1 and line. It spans the whole field and extends with it.
+ */
+export interface Channel {
+  orient: 'h' | 'v';
+  line: number;
+}
+
 /** §5.1a summary shown on the Retirement party screen. */
 export interface RetirementSummary {
   farmNumber: number;
@@ -197,6 +239,12 @@ export interface GameState {
   lastRetirement: RetirementSummary | null;
   /** §4.5 farmhands hired this run. */
   farmhands: Farmhand[];
+  /** §4.7.1 the tractor (null until bought this run). */
+  tractor: TractorState | null;
+  /** §4.7.2 irrigation channels on interior grid lines (absolute coordinates). */
+  channels: Channel[];
+  /** §6.3 Crop-Duster Plane: time since the last pass and the next column (absolute x). */
+  cropDuster: { timer: number; col: number };
 }
 
 /** Events emitted by the core for juice, toasts and (later) audio (§11). */
@@ -216,6 +264,7 @@ export type GameEvent =
   | { type: 'farmhand_act'; index: number; x: number; y: number; action: Action }
   | { type: 'sprinkler_placed'; x: number; y: number }
   | { type: 'auto_sell'; coins: Num }
+  | { type: 'duster_pass'; x: number }
   /**
    * §11 v1.1: one per brush application (or sprinkler place/move) that changed at least one plot.
    * `source` tells a player action from automation (farmhands); audio plays only for 'player'.

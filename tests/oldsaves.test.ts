@@ -1,6 +1,6 @@
 // Load saves shaped like every earlier save version and make sure the game can run them.
 import { describe, expect, it } from 'vitest';
-import { createGame, newGameState } from '../src/core/game';
+import { createGame, newGameState, SAVE_VERSION } from '../src/core/game';
 import { deserialize, serialize } from '../src/core/save';
 import { fastForward } from '../src/core/tick';
 import { applyAction, buyUpgrade } from '../src/core/actions';
@@ -99,7 +99,7 @@ describe('v5 → v6 clamps upgrades above the v1.2 caps', () => {
     j.upgrades.farmhands = 9; // → 8
     j.upgrades.hoe = 3; // under the cap: unchanged
     const back = deserialize(JSON.stringify(j));
-    expect(back.saveVersion).toBe(6);
+    expect(back.saveVersion).toBe(SAVE_VERSION);
     expect(back.upgrades).toMatchObject({ marketStall: 10, fertilizer: 10, tilledSoil: 10, sprinklers: 8, farmhands: 8, hoe: 3 });
 
     const k = v4Json();
