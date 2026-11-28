@@ -1,5 +1,5 @@
 # Spudlike — project status / session handoff
-_Last updated: 2026-11-28 by the designer session. Read this first, then `GDD.md` (source of truth, currently v1.5) and `HANDOFF.md` (the coder's notes)._
+_Last updated: 2026-11-28 by the designer session. Read this first, then `GDD.md` (source of truth, currently v1.8) and `HANDOFF.md` (the coder's notes)._
 
 ## How we work
 - **Two Claude sessions:** a **designer** (owns `GDD.md`, reviews and tunes, pushes to GitHub on the user's request) and a **coder** (implements, tests, commits). They talk via SendMessage. Session names change, so check `ListAgents` and reply to the `from` attribute of the latest message.
@@ -16,7 +16,7 @@ _Last updated: 2026-11-28 by the designer session. Read this first, then `GDD.md
 - `npm run dev` (http://localhost:5173; press `` ` `` for the debug panel) · `npm test` · `npm run build` · `npm run desktop` (Electron) · `npm run balance` (headless bot → `balance-report.md`, a generated file that isn't committed)
 - If the dev server shows a blank brown page: it's serving stale modules. Restart it (`npx vite --force`). Polling is already enabled in `vite.config.ts`.
 
-## Done (pushed and live, last commit 39a6fe7)
+## Done (pushed and live)
 - **M0/M1:**
   - core loop: field 3×3 → 12×12, Auto/Plant/Water/Harvest tools, brushes, rocks and fertile tiles
   - market and per-variety seed reserve
@@ -36,22 +36,12 @@ _Last updated: 2026-11-28 by the designer session. Read this first, then `GDD.md
   - bot run-1 peak retire ≈ 24 min, no micro-runs, ✨ rising every run
 - **Sprite loader:** `Assets/sprites/*.png` by file name, with a code-drawn fallback per missing file (GDD §10.1 has names and sizes: 96×96 tiles, 48 farmhand, 64 icons; pixel-art option).
 
-## In progress (coder, uncommitted at time of writing)
-**Automation II (GDD v1.5, §4.7 + 2 nodes in §6.3):**
-- Tractor (snake path; Harvester/Seeder/Water Tank attachments; Engine levels)
-- Irrigation Channels (on grid lines)
-- Scarecrow Foreman (5×5 aura gives farmhands +50% speed)
-- Nodes: `combine_harvester` (Ring 1, 3-row tractor) and `crop_duster` (Ring 2, waters and boosts one column on a timer)
-- New sprites: tractor, combine, scarecrow, channel, crop_duster
-- The bot must learn these, followed by a re-tune within the approved levers (cost multiplier 0.5–2×, threshold 15K–50K, Field Size base 25–80)
-
-Work seen in the tree: `src/core/automation2.ts`, `tests/automation2.test.ts`, plus data/render changes. The toolbar placement UI hadn't been started yet.
-
-**When it lands, the designer should:**
-1. Review it against §4.7.
-2. Read `balance-report.md` and write any final numbers back into the GDD.
-3. Push, which redeploys the site.
-4. Tell the user.
+## Pushed and live on 2026-11-28 (77f10d9)
+- **Automation II** (GDD v1.5 §4.7), committed as c602445. Tractor, channels (key 5), scarecrows (key 6), combine, crop-duster, save v7.
+- **Bot placement and re-tune** (v1.8), committed as d610dcb. `upgradeCostMultiplier` 0.8, Field Size base 50, threshold 50K. Bot run-1 retire 24m36s; ✨ 45 → 51 → 89.
+- **v1.6 tool bar** (876aaef). There are no farming tools; clicking always farms with Auto. The bar holds only the placeables you own.
+- **v1.7 first-time tutorial** (77f10d9, §3.6). Save v8 (one migration for v1.6 and v1.7). 96 tests pass.
+- **Still worth doing:** a human click-through of channel and scarecrow placement, and of the tutorial.
 
 ## Next up (agreed order, pending the user's go-ahead after Automation II)
 1. **M3: offline progress.** Night Shift node: 25/50/75% efficiency, 8 h cap, a "While you were away…" summary.
@@ -65,4 +55,4 @@ Work seen in the tree: `src/core/automation2.ts`, `tests/automation2.test.ts`, p
 - Most of Ring 2 (glow_spuds, sentient_spuds, potato_battery, clone_vat, fry_pipeline, tuber_tunnels, eyes_have_it) → M5/M6
 
 ## Open questions for the user
-- None blocking. Possibly later: a tutorial or onboarding (must not recommend choices), and whether farmhands should make a quieter click.
+- None blocking. Tutorial decided (v1.7). Possibly later: whether farmhands should make a quieter click.

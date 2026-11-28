@@ -1,7 +1,7 @@
 # SPUDLIKE — Game Design Document
 
 > **Working title:** *Spudlike* (a potato roguelike). Easy to change later.
-> **Version:** 1.5 · **Date:** 2026-11-28
+> **Version:** 1.8 · **Date:** 2026-11-28
 > **Roles:** Designer = the `potato-farming-f7` session · Coder = the `potato-farming-e9` session · Final say = the user
 > **Status:** Ready for implementation of Milestones M0–M1. Later milestones are designed in less detail and will be refined as we playtest.
 
@@ -96,7 +96,7 @@
 - **Fractional yields** (e.g. Fertile ×1.5 → 4.5): the sim keeps the fractional remainder internally per variety, and the UI displays `floor`. Nothing is lost to rounding.
 
 ### 3.2a Rocks and the Hoe
-- Clearing rocks is part of the **Harvest action**. The Harvest tool, or Auto when pointer-down lands on a rock, hits every rock inside the harvest brush, and so does a drag locked to Harvest.
+- Clearing rocks is part of the **Harvest action**. Farming (Auto, §3.4) hits every rock inside the Hoe brush; a rock is just another plot whose next action is "hit".
 - **Hoe level 0:** each hit takes 1 of 3 HP; the rock is cleared on the 3rd hit. **Hoe level ≥ 1:** one hit clears it.
 - A cleared rock becomes Soil.
 
@@ -104,12 +104,12 @@
 When Field Size increases, the grid grows outward and is re-centred on screen. **Existing plots keep their contents** (crops, sprinklers, terrain). Terrain (§8.1) is generated **only on the new tiles**.
 
 ### 3.4 Interaction (click tiles directly)
-- **Tool bar** (bottom): `Auto` (default) · `Plant` · `Water` · `Harvest`. Hotkeys: `Q` = Auto, `1` = Plant, `2` = Water, `3` = Harvest. In dev builds, `` ` `` toggles the debug panel.
-- **Auto tool (v0.9, hold-to-farm):** each plot gets **its own** next action from its state (§3.2): Harvest Ready > Water Dry > Plant Soil > hit Rock. Nothing is locked at pointer-down any more, so one sweep harvests, waters and replants.
+- **No farming tools (v1.6).** Clicking or dragging the field always farms with Auto. There are no Plant / Water / Harvest tools, buttons or hotkeys (`Q`/`1`/`2`/`3` are gone).
+- **Tool bar** (bottom) holds **only placeables**: `Sprinkler ×N` (key **4**), `Channel ×N` (key **5**), `Scarecrow ×N` (key **6**), plus the seed selector once varieties exist (M4). Each button shows only once you own at least one of that item; with nothing to show, the bar is hidden. Selecting a button enters placement mode. Clicking it again, pressing its key again, or pressing **Esc** returns to farming. In dev builds, `` ` `` toggles the debug panel.
+- **Auto (v0.9, hold-to-farm):** each plot gets **its own** next action from its state (§3.2): Harvest Ready > Water Dry > Plant Soil > hit Rock. Nothing is locked at pointer-down any more, so one sweep harvests, waters and replants.
   - Each action uses its own brush around the cursor. The Hoe brush covers harvesting and rocks, the Watering Can brush covers watering, and the Seed Bag brush covers planting.
   - A plot receives **at most one action per application**. Ripe plots get harvested in one application and replanted in the next one.
-- **Explicit tools** (Plant / Water / Harvest) only ever do their own action, which is useful for precise work.
-- **Brush:** each action has its own brush size from its upgrade (Seed Bag, Watering Can, Hoe; §4). The brush is a square centred on the cursor. Show a faint brush outline on hover (desktop). With Auto, show the largest of the three brushes.
+- **Brush:** each action has its own brush size from its upgrade (Seed Bag, Watering Can, Hoe; §4). The brush is a square centred on the cursor. Show a faint brush outline on hover (desktop). Show the largest of the three brushes.
 - **Base behaviour (no Firm Grip):** click, or press and drag. Each plot under the brush path gets **one** application per press. Holding still does nothing more.
 - **Hold to farm (v1.0: a Skill Tree unlock, the Firm Grip node in §6.3).** With Firm Grip, while the mouse button or finger is held down, the brush **repeats automatically** every `holdRepeatMs`. It's set by the node's level: **1000 / 500 / 250 ms** (1 / 2 / 4 applications/s). The repeat happens whether the cursor is still or moving. The details below apply once it's unlocked.
   - The first application happens instantly on pointer-down, so a single click still feels immediate.
@@ -123,6 +123,39 @@ When Field Size increases, the grid grows outward and is re-centred on screen. *
 
 ### 3.5 Anti-softlock
 If the player has **0 potatoes, no planted plots and fewer coins than one Seed Potato**, Grandma mails them **1 free potato** (small toast: "Grandma sent a potato. She believes in you."). Fully automatic.
+
+### 3.6 First-time tutorial (v1.7, user request)
+A short guided opening for a **brand-new save only**. It teaches plant → water → harvest → sell → buy, using one plot and one potato. It **ends in exactly the standard starting state (§4.2)**, so pacing and balance after it are unchanged.
+
+**Setup.** Generate the normal 3×3 field (terrain included, same RNG), but force the **centre** plot to plain Soil. The other 8 tiles are shown as **overgrown** (long grass/weeds), which can't be clicked. Potatoes: **1**. Coins: **0**. The side panel, tool bar, rates and the Retire button are hidden. The top bar shows potatoes only, and coins once the player has some.
+
+**Guide.** Grandma speaks in a small speech bubble beside the target. A gentle bouncing arrow and a highlight ring mark the **only** thing that accepts input in that step; everything else is dimmed. Reduce motion turns off the bounce and pulse. Clicks use Auto as normal (§3.4), one application per click.
+
+| # | Step | Target | Grandma says (draft copy) | Advances when |
+|---|---|---|---|---|
+| 1 | Plant | centre plot | "Every potato farm starts with one potato. Click the soil to plant it." | plot is Planted (potatoes 1 → 0) |
+| 2 | Water | centre plot | "Now give it a drink. Click it again." | plot is Watered |
+| 3 | Grow | none (wait) | "Now we wait. Not long, potatoes are eager." | plot is Ready. **The tutorial crop grows in 4 s** (`tutorialGrowTime`) instead of 12 s |
+| 4 | Harvest | centre plot | "Ready! Click to dig it up." | harvested: +3 potatoes (normal yield, normal floater and pop) |
+| 5 | Sell | Market tab → `Sell 1` | "Three from one! Take one to market, keep the rest for planting." | the Market tab appears and opens with only `Sell 1` showing; sold: +1 🪙 |
+| 6 | Upgrade | Upgrades tab → `Clear the Land` card | "A coin! Spend it on clearing some more land." | the Upgrades tab appears and opens with **one** card: **Clear the Land**, "Clears the weeds around your plot (1×1 → 3×3)", cost **1 🪙**; bought |
+| 7 | Done | none | toast: "Grandma sent 3 potatoes. Go on, dear, you've got this." | automatic |
+
+**Finish (step 7).** The weeds clear with a short rustle/poof, revealing the 8 tiles and their terrain. Grandma adds **+3 potatoes**, so the player has **5 potatoes, 0 coins, a 3×3 field, all upgrades at level 0**, exactly §4.2. All UI appears and the normal game begins. **Clear the Land** is a tutorial-only card. It never appears again and is **not** a Field Size level, so Field Size still starts at level 0 / 3×3. The 1 coin earned counts toward run stats as normal.
+
+**Rules.**
+- **Skip:** a small "Skip tutorial" link is shown in every step. Skipping jumps straight to the finish state: centre plot Soil, 5 potatoes, 0 coins, field revealed.
+- **Saves:** the current step is saved (`tutorialStep`, `tutorialDone`) and resumes after reload. A save migration marks every **existing** save `tutorialDone = true`.
+- **When it runs:** only on a new game, which includes after a hard reset (Skip is right there). It **never** runs after Retire or any other prestige.
+- Grandma's anti-softlock (§3.5) doesn't apply during the tutorial.
+- **This is the only guided UI in the game.** After it, there are still no "next goal" or suggested-upgrade hints; the player chooses.
+- The balance bot always starts with `tutorialDone = true`.
+- **Coder's calls (accepted):**
+  - Steps advance the moment the action lands.
+  - The finish *sets* potatoes to `startingPotatoes`, which is the same 5 and guarantees §4.2.
+  - A corrupt save that falls back to a new farm also gets the (skippable) tutorial.
+  - The rate display may briefly reflect the tutorial's harvest and sale.
+  - Numbers are in `BALANCE.tutorial`. The card price is fixed and not scaled by `upgradeCostMultiplier`.
 
 ---
 
@@ -140,6 +173,7 @@ If the player has **0 potatoes, no planted plots and fewer coins than one Seed P
 ### 4.2 Starting state (each run)
 - Potatoes: **5** (Yukon Gold) · Coins: **0** · Field: **3×3** · All upgrades at level 0.
 - Skill Tree effects can change any of these.
+- A brand-new save first plays the tutorial (§3.6), which ends in exactly this state.
 
 ### 4.3 Market
 - **Sell potatoes:** base **1 coin** per potato (×variety price ×multipliers). Buttons: `Sell 1`, `Sell 10`, `Sell All (above reserve)`.
@@ -153,7 +187,7 @@ Cost formula: `cost(level) = baseCost × growth^level` (level = current level, s
 
 | Upgrade | Effect per level | Max level | Base cost | Growth | Cost of last level | Total to max |
 |---|---|---|---|---|---|---|
-| **Field Size** | +1 grid side (3×3 → 12×12) | 9 | 45 | ×2.2 | 22.0K | 40.2K |
+| **Field Size** | +1 grid side (3×3 → 12×12) | 9 | 50 | ×2.2 | 27.4K | 50.3K |
 | **Watering Can** | Water brush (progression above) | 6 | 10 | ×3.5 | 5.3K | 7.3K |
 | **Seed Bag** ("seed distribution") | Plant brush | 6 | 15 | ×3.5 | 7.9K | 11.0K |
 | **Hoe** | Harvest brush; also clears Rocks in one swing | 6 | 20 | ×3.5 | 10.5K | 14.7K |
@@ -162,9 +196,9 @@ Cost formula: `cost(level) = baseCost × growth^level` (level = current level, s
 | **Market Stall** | Sell price **×1.2** (multiplicative; ×6.2 at max) | 10 | 50 | ×1.8 | 9.9K | 22.3K |
 | **Sprinklers** | +1 sprinkler to place (§4.5) | 8 | 200 | ×1.8 | 12.2K | 27.3K |
 | **Farmhands** | +1 farmhand (§4.5) | 8 | 500 | ×1.6 | 13.4K | 35.0K |
-| | | | | | **All upgrades maxed** | **≈ 188.9K** |
+| | | | | | **All upgrades maxed** | **≈ 199.0K** |
 
-**Global cost multiplier (v1.4):** every base cost in this table is multiplied by `upgradeCostMultiplier = 0.9` (balance.ts), so the real total to max everything is ≈ 172K.
+**Global cost multiplier (v1.8):** every base cost in this table is multiplied by `upgradeCostMultiplier = 0.8` (balance.ts), so the real total to max this table is ≈ 159K. The §4.7 upgrades also use this multiplier.
 
 **Run ceiling (v1.2).** Buying everything in a run should cost roughly **150–200K coins**, so a perfect bot can max out at ~13–15 min of run 1. Income then levels off, and the best moment to retire follows soon after (target ~15–25 min for the bot, ~20–30 min for humans). Later runs reach the ceiling sooner, and the Skill Tree raises the ceiling through multipliers and extra levels (e.g. Bigger Barn adds 3 Field Size levels on the same curve: 53K / 117K / 258K). If later content needs more coin sinks, they come from the 🪙 nodes and new upgrades, not from making these curves steeper.
 
@@ -436,7 +470,7 @@ One event every ~2–4 min, announced with a small banner:
 │                                               │   (cards / buttons) │
 │                                               │                     │
 ├───────────────────────────────────────────────┴─────────────────────┤
-│  [Auto] [Plant] [Water] [Harvest]   Seed: [Yukon Gold ▾]            │  tool bar
+│  [Sprinkler ×2] [Channel ×1] [Scarecrow ×1]   Seed: [Yukon Gold ▾]  │  tool bar
 └─────────────────────────────────────────────────────────────────────┘
 ```
 - **Mobile/narrow screens:** the side panel becomes a bottom sheet with tabs; the field takes the top area.
@@ -525,7 +559,7 @@ Later (as features ship): per-variety potato icons, skill tree node icons, weath
 
 ### 12.5 Leave and come back exactly where you left off (user requirement, v0.3)
 The player must be able to close the game at any moment, on web or desktop, mid-run or mid-drag, and reopen it to **exactly the same state**.
-- **Everything is saved:** the whole `GameState`, including every plot's progress and watered flag, rock HP, sprinkler positions, inventories (with fractional remainders), current upgrades, 🪙 nodes bought this run, the active tool and seed, Seed Reserve, RNG state, and stats. UI-only state (open panel, camera) is optional.
+- **Everything is saved:** the whole `GameState`, including every plot's progress and watered flag, rock HP, sprinkler positions, inventories (with fractional remainders), current upgrades, 🪙 nodes bought this run, the selected seed, Seed Reserve, RNG state, and stats. UI-only state (open panel, camera) is optional.
 - **When it saves:** autosave **every 10 s**, plus immediately on: Retire, any purchase, `visibilitychange` → hidden, and `pagehide` (web). On desktop it also saves on Electron's window `close` / `before-quit`, and the window may only close **after** the save has completed.
 - **On launch:** load the save automatically and drop the player straight back into the farm. No "Continue?" prompt. A new game starts only when there's no save.
 - **Open but hidden** (background tab, minimised window): the game is still **running** and time passes at full speed. When the page becomes visible again, the sim catches up on the **full real elapsed time** with a chunked fast-forward, even if the browser throttled timers. Don't cap catch-up at 5 s. Very long gaps can use the same fast-forward path as offline progress, at 100% efficiency. The hidden-tab autosave still runs.
@@ -576,6 +610,9 @@ A debug panel (dev builds only, toggled with a hotkey): add coins/potatoes/GS, s
 ---
 
 ## 15. Changelog
+- **1.8 (2026-11-28):** The coder's Automation II re-tune is written back. The bot now places channels (the line that newly waters the most) and scarecrows (the densest recent farmhand targets). Levers: `upgradeCostMultiplier` 0.9 → **0.8**, Field Size base 45 → **50**, retire threshold stays **50K**. Bot medians, 10 seeds, Scenario A: first upgrade ~33s ✅; 5×5 3m27s ✅; Retire available 8m05s (accepted as in v1.4, ≈ 11.5 min for a human); run-1 retire 24m36s ✅; ✨ 45 → 51 → 89, rising in 10/10 ✅; no micro-runs or caps ✅. Scenario B ✨: 45 / 69 / 104. The old 180-min cap was a stale report. §4.4's Field Size row is recomputed for base 50 (the old row had values for base 40).
+- **1.7 (2026-11-28):** User request: a first-time tutorial (§3.6). It starts with 1 centre plot (the rest of the 3×3 is overgrown) and 1 potato. Grandma guides plant → water → harvest (4 s tutorial grow) → Sell 1 → buy the one-off **Clear the Land** card (1 🪙), then sends +3 potatoes, which gives exactly the §4.2 start. Skippable, resumes from saves, new games only (existing saves are marked done), never after prestige. It is the only guided UI.
+- **1.6 (2026-11-28):** User request: the bottom tool bar no longer has farming actions. Plant / Water / Harvest tools and the `Q`/`1`/`2`/`3` hotkeys are removed; clicking the field always farms with Auto (§3.4, §3.2a). The bar holds only placeables (Sprinkler, Channel, Scarecrow; keys 4/5/6, Esc to cancel), each shown once owned, plus the M4 seed selector. The active tool is no longer saved (§12.5).
 - **1.5 (2026-11-28):** User request for more automation. Added §4.7: **Tractor** (coin upgrade per run, user choice; snake path, Harvester/Seeder/Water Tank attachments, Engine speed), **Irrigation Channels** (placed on grid lines; permanently water adjacent plots) and **Scarecrow Foreman** (+50% farmhand speed in a 5×5 area; keeps crows away later). New skill nodes: **Combine Harvester** (Ring 1, 3-row tractor) and **Crop-Duster Plane** (Ring 2, waters and boosts one column on a timer). New sprites: tractor, combine, scarecrow, channel, crop_duster.
 - **1.4 (2026-11-28):** The coder's v1.2 tuning results are written back (3 iterations within the approved levers): `upgradeCostMultiplier` 0.9, retire threshold 50K, Field Size base 45. Bot results: 5×5 3m45s ✅; Retire available 8m27s (accepted, since humans are likely ~10–12 min); Scenario A run-1 retire 24m10s ✅; no micro-runs ✅; ✨ rising every run ✅ (44 → 52 → 87).
 - **1.3 (2026-11-28):** Added §10.1, the sprite list and sizes for user-drawn art (96×96 tiles, or 48×48 pixel art), with fallback to code-drawn art per missing file.
