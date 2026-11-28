@@ -225,8 +225,6 @@ export interface GameState {
   /** §4.3 (v0.4): Seed Reserve is set per variety. */
   seedReserve: Record<VarietyId, number>;
   selectedVariety: VarietyId;
-  /** Active tool (saved so the game resumes exactly, §12.5). */
-  tool: Tool;
   unlockedVarieties: VarietyId[];
   field: Field;
   run: RunStats;
@@ -273,4 +271,3 @@ export type GameEvent =
   | { type: 'field_grew'; size: number };
 
 export type Action = 'plant' | 'water' | 'harvest';
-export type Tool = 'auto' | Action;

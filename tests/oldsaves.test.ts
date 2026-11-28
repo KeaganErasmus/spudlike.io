@@ -111,3 +111,17 @@ describe('v5 → v6 clamps upgrades above the v1.2 caps', () => {
     expect(deserialize(JSON.stringify(k)).upgrades.fieldSize).toBe(9);
   });
 });
+
+describe('v7 → v8 (GDD v1.6: no farming tools)', () => {
+  it('drops the saved active tool and otherwise loads unchanged', () => {
+    const g = createGame(newGameState(42));
+    applyAction(g, 'plant', 0, 0);
+    const j = JSON.parse(serialize(g.state));
+    j.saveVersion = 7;
+    j.tool = 'water';
+    const loaded = deserialize(JSON.stringify(j));
+    expect('tool' in loaded).toBe(false);
+    expect(loaded).toEqual(g.state);
+    expect(loaded.saveVersion).toBe(SAVE_VERSION);
+  });
+});

@@ -5,10 +5,10 @@ import { loadSprites, textures, type SpriteName } from './sprites';
 import 'pixi.js/unsafe-eval';
 import { BALANCE } from '../data/balance';
 import { VARIETIES } from '../data/varieties';
-import { applyAction, applyAuto, autoActionFor, brushLevelFor, largestBrushLevel } from '../core/actions';
+import { applyAuto, autoActionFor, largestBrushLevel } from '../core/actions';
 import { brushRect, getPlot, key } from '../core/field';
 import { HoldSession, holdRepeatInterval } from '../core/hold';
-import type { Plot, Tool } from '../core/types';
+import type { Plot } from '../core/types';
 import type { Driver } from '../game/driver';
 import type { BusEvent } from '../game/bus';
 import { channelOrient, hover, osReduceMotion, placeMode } from '../game/uiState';
@@ -150,7 +150,6 @@ export class FieldView {
    */
   private painting: {
     id: number;
-    tool: Tool;
     session: HoldSession;
     last: [number, number] | null;
     seedHintShown: boolean;
@@ -468,9 +467,9 @@ export class FieldView {
       this.drawCoverage(at[0], at[1], true, BALANCE.automation2.scarecrowRadius);
       return;
     }
-    const tool = g.state.tool;
-    const level = tool === 'auto' ? largestBrushLevel(g) : brushLevelFor(g, tool);
-    if (tool === 'auto' && level === 0 && !autoActionFor(here)) {
+    // §3.4 v1.6: farming is always Auto; hover shows the largest of the three brushes.
+    const level = largestBrushLevel(g);
+    if (level === 0 && !autoActionFor(here)) {
       // 1×1 Auto over something it can't act on: thin outline of the tile only.
       const [lx, ly] = this.plotCentreLocal(at[0], at[1]);
       o.roundRect(lx - T / 2 + 1, ly - T / 2 + 1, T - 2, T - 2, 6).stroke({ width: 1.5, color: C.brush, alpha: 0.35 });
@@ -952,7 +951,7 @@ export class FieldView {
     // §3.4: the first application fires immediately; with Firm Grip the brush then repeats while held.
     this.stopPainting();
     const session = new HoldSession(holdRepeatInterval(g), performance.now());
-    this.painting = { id: e.pointerId, tool: g.state.tool, session, last: null, seedHintShown: false };
+    this.painting = { id: e.pointerId, session, last: null, seedHintShown: false };
     if (at) this.paintTo(at);
   }
 
@@ -974,10 +973,7 @@ export class FieldView {
     const p = this.painting;
     if (!p) return;
     this.driver.dispatch((g) => {
-      for (const [x, y] of cells) {
-        if (p.tool === 'auto') applyAuto(g, x, y, p.session.window);
-        else applyAction(g, p.tool, x, y, p.session.window);
-      }
+      for (const [x, y] of cells) applyAuto(g, x, y, p.session.window);
     });
   }
 

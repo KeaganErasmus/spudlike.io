@@ -72,6 +72,10 @@ const migrations: Record<number, (s: Record<string, unknown>) => void> = {
     const field = (s.field ?? {}) as { minX?: number };
     s.cropDuster = { timer: 0, col: field.minX ?? 0 };
   },
+  // v7 → v8 (GDD v1.6): farming is always Auto; the saved active tool is gone.
+  7: (s) => {
+    delete s.tool;
+  },
   5: (s) => {
     const ups = (s.upgrades ?? {}) as Record<string, number>;
     const skills = (s.skills ?? {}) as Record<string, number>;

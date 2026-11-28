@@ -1,8 +1,7 @@
-// §3.4 hotkeys (approved in GDD v0.2): Q = Auto, 1 = Plant, 2 = Water, 3 = Harvest, ` = debug panel (dev).
+// §3.4 hotkeys (v1.6): 4/5/6 toggle placement mode, Esc returns to farming, R turns a channel, M mutes, ` = debug panel (dev).
 import { useEffect } from 'preact/hooks';
 import { driver } from '../game/driver';
-import { selectTool, updateSettings } from '../core/actions';
-import type { Tool } from '../core/types';
+import { updateSettings } from '../core/actions';
 import { channelOrient, placeMode, type PlaceMode } from '../game/uiState';
 import { sprinklersInHand } from '../core/automation';
 import { channelsInHand, scarecrowsInHand } from '../core/automation2';
@@ -14,8 +13,6 @@ const PLACE_KEYS: Record<string, [PlaceMode, (g: Game) => number]> = {
   '6': ['scarecrow', scarecrowsInHand],
 };
 
-const KEYS: Record<string, Tool> = { q: 'auto', '1': 'plant', '2': 'water', '3': 'harvest' };
-
 export function useHotkeys(toggleDebug: () => void): void {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -26,7 +23,10 @@ export function useHotkeys(toggleDebug: () => void): void {
         toggleDebug();
         return;
       }
-      if (e.key === 'Escape') placeMode.value = null;
+      if (e.key === 'Escape') {
+        placeMode.value = null;
+        return;
+      }
       if (e.key.toLowerCase() === 'r' && placeMode.value === 'channel') {
         channelOrient.value = channelOrient.value === 'h' ? 'v' : 'h';
         return;
@@ -41,11 +41,7 @@ export function useHotkeys(toggleDebug: () => void): void {
       if (place) {
         const [mode, inHand] = place;
         placeMode.value = placeMode.value !== mode && inHand(driver.game) > 0 ? mode : null;
-        return;
       }
-      const tool = KEYS[e.key.toLowerCase()];
-      if (tool) placeMode.value = null;
-      if (tool) driver.dispatch((g) => selectTool(g, tool));
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

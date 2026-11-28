@@ -8,7 +8,7 @@ import { num, ZERO } from './num';
 import { computeStats } from './stats';
 import type { GameEvent, GameState, RateWindow, RunStats, Stats, UpgradeId } from './types';
 
-export const SAVE_VERSION = 7;
+export const SAVE_VERSION = 8;
 
 export interface Game {
   state: GameState;
@@ -61,7 +61,6 @@ export function newGameState(seed: number, now = 0): GameState {
     skills: {},
     seedReserve: defaultReserves(),
     selectedVariety: DEFAULT_VARIETY,
-    tool: 'auto',
     unlockedVarieties: VARIETY_IDS.filter((v) => VARIETIES[v].startsUnlocked),
     field: { minX: 0, minY: 0, size: 0, plots: {} },
     run: emptyRun(),

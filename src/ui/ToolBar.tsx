@@ -1,8 +1,7 @@
-// §3.4 tool bar + §7 seed selector.
+// §3.4 (v1.6) tool bar: placeables only, + §7 seed selector once varieties exist.
 import { driver } from '../game/driver';
 import { VARIETIES, type VarietyId } from '../data/varieties';
-import { selectTool, selectVariety } from '../core/actions';
-import type { Tool } from '../core/types';
+import { selectVariety } from '../core/actions';
 import { fmt, useGame } from './hooks';
 import { placeMode, type PlaceMode } from '../game/uiState';
 import { sprinklersInHand } from '../core/automation';
@@ -15,35 +14,17 @@ const PLACEABLES: Array<{ mode: PlaceMode; label: string; icon: string; key: str
   { mode: 'scarecrow', label: 'Scarecrow', icon: '🧑‍🌾', key: '6', owned: (g) => g.stats.scarecrowCount, inHand: scarecrowsInHand, tip: 'Place a Scarecrow Foreman (6). Drag it to move it.' },
 ];
 
-const TOOLS: Array<{ id: Tool; label: string; icon: string; key: string }> = [
-  { id: 'auto', label: 'Auto', icon: '✋', key: 'Q' },
-  { id: 'plant', label: 'Plant', icon: '🌱', key: '1' },
-  { id: 'water', label: 'Water', icon: '💧', key: '2' },
-  { id: 'harvest', label: 'Harvest', icon: '🧺', key: '3' },
-];
-
 export function ToolBar() {
   const g = useGame();
   const s = g.state;
+  // §3.4 v1.6: only placeables you own (plus the seed selector once varieties exist); nothing to show → no bar.
+  const owned = PLACEABLES.filter((p) => p.owned(g) > 0);
+  const showSeeds = s.unlockedVarieties.length >= 2;
+  if (owned.length === 0 && !showSeeds) return null;
   return (
     <footer class="toolbar">
       <div class="tools">
-        {TOOLS.map((t) => (
-          <button
-            key={t.id}
-            class={`tool ${s.tool === t.id && !placeMode.value ? 'active' : ''}`}
-            onClick={() => {
-              placeMode.value = null;
-              driver.dispatch((g) => selectTool(g, t.id));
-            }}
-            title={`${t.label} (${t.key})`}
-          >
-            <span class="tool-icon">{t.icon}</span>
-            <span class="tool-label">{t.label}</span>
-            <kbd>{t.key}</kbd>
-          </button>
-        ))}
-        {PLACEABLES.filter((p) => p.owned(g) > 0).map((p) => (
+        {owned.map((p) => (
           <button
             key={p.mode}
             class={`tool ${placeMode.value === p.mode ? 'active' : ''}`}
@@ -59,11 +40,11 @@ export function ToolBar() {
           </button>
         ))}
       </div>
-      <label class="seed-select">
+      {showSeeds && (
+        <label class="seed-select">
         <span>Seed:</span>
         <select
           value={s.selectedVariety}
-          disabled={s.unlockedVarieties.length < 2}
           onChange={(e) => driver.dispatch((g) => selectVariety(g, (e.target as HTMLSelectElement).value as VarietyId))}
         >
           {s.unlockedVarieties.map((v) => (
@@ -73,6 +54,7 @@ export function ToolBar() {
           ))}
         </select>
       </label>
+      )}
     </footer>
   );
 }

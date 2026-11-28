@@ -5,7 +5,7 @@ import { VARIETIES, type VarietyId } from '../data/varieties';
 import { brushRect, channelWaters, getPlot, isReady, key } from './field';
 import { refreshStats, type Game } from './game';
 import { num, numMax, type Num, ZERO } from './num';
-import type { Action, Plot, Settings, Tool, UpgradeId } from './types';
+import type { Action, Plot, Settings, UpgradeId } from './types';
 import { recordEarnings } from './rates';
 
 // ───────────────────────── Field actions ─────────────────────────
@@ -25,12 +25,6 @@ export function autoActionFor(p: Plot | undefined): Action | null {
       if (p.progress >= 1) return 'harvest';
       return p.watered ? null : 'water';
   }
-}
-
-/** Resolve the locked action for a drag that starts on (x, y) with the given tool. */
-export function resolveAction(g: Game, tool: Tool, x: number, y: number): Action | null {
-  if (tool !== 'auto') return tool;
-  return autoActionFor(getPlot(g.state.field, x, y));
 }
 
 export function brushLevelFor(g: Game, action: Action): number {
@@ -251,10 +245,6 @@ export function setSeedReserve(g: Game, v: VarietyId, n: number): void {
 
 export function updateSettings(g: Game, patch: Partial<Settings>): void {
   g.state.settings = { ...g.state.settings, ...patch };
-}
-
-export function selectTool(g: Game, t: Tool): void {
-  g.state.tool = t;
 }
 
 export function selectVariety(g: Game, v: VarietyId): void {

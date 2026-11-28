@@ -1,7 +1,7 @@
 import { BALANCE } from '../src/data/balance';
 import { describe, expect, it } from 'vitest';
 import { createGame, newGameState, type Game } from '../src/core/game';
-import { applyAction, autoActionFor, buySeeds, buyUpgrade, resolveAction, sell, upgradeCost, upgradeStatus } from '../src/core/actions';
+import { applyAction, autoActionFor, buySeeds, buyUpgrade, sell, upgradeCost, upgradeStatus } from '../src/core/actions';
 import { brushRect, getPlot, key } from '../src/core/field';
 import { tick, fastForward } from '../src/core/tick';
 import { serialize, deserialize, toExportString, fromExportString } from '../src/core/save';
@@ -82,13 +82,13 @@ describe('plant / water / grow / harvest (§3.3)', () => {
 describe('Auto tool (§3.2, §3.4)', () => {
   it('picks the action from plot state', () => {
     const g = cleanGame();
-    expect(resolveAction(g, 'auto', 0, 0)).toBe('plant');
+    expect(autoActionFor(g.state.field.plots[key(0, 0)])).toBe('plant');
     applyAction(g, 'plant', 0, 0);
-    expect(resolveAction(g, 'auto', 0, 0)).toBe('water');
+    expect(autoActionFor(g.state.field.plots[key(0, 0)])).toBe('water');
     applyAction(g, 'water', 0, 0);
-    expect(resolveAction(g, 'auto', 0, 0)).toBe(null);
+    expect(autoActionFor(g.state.field.plots[key(0, 0)])).toBe(null);
     fastForward(g, 12, 0.05);
-    expect(resolveAction(g, 'auto', 0, 0)).toBe('harvest');
+    expect(autoActionFor(g.state.field.plots[key(0, 0)])).toBe('harvest');
     expect(autoActionFor({ kind: 'rock', fertile: false, hits: 0 })).toBe('harvest');
   });
 
@@ -253,7 +253,6 @@ describe('saves (§12.2)', () => {
     applyAction(g, 'water', 0, 0);
     fastForward(g, 3.35, 0.05);
     g.state.potatoes.yukon = g.state.potatoes.yukon.add(0.5);
-    g.state.tool = 'water';
     g.state.seedReserve.yukon = 17;
 
     const loaded = createGame(deserialize(serialize(g.state)));
