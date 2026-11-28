@@ -21,6 +21,9 @@ export function PlotTooltip() {
     title = 'Rock';
     const left = Math.max(1, g.stats.rockHitsToClear - p.hits);
     line = `${left} more hit${left === 1 ? '' : 's'} to clear`;
+  } else if (p.kind === 'sprinkler') {
+    title = 'Sprinkler';
+    line = 'Waters crops planted around it';
   } else {
     const v = VARIETIES[p.variety];
     title = v.name;

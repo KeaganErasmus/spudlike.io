@@ -4,12 +4,14 @@ import { Application, Container, Graphics, Text } from 'pixi.js';
 import 'pixi.js/unsafe-eval';
 import { BALANCE } from '../data/balance';
 import { VARIETIES } from '../data/varieties';
-import { applyAction, brushLevelFor, resolveAction } from '../core/actions';
+import { applyAction, applyAuto, autoActionFor, brushLevelFor, largestBrushLevel } from '../core/actions';
 import { brushRect, getPlot, key } from '../core/field';
-import type { Action, Plot } from '../core/types';
+import { HoldSession, holdRepeatInterval } from '../core/hold';
+import type { Plot, Tool } from '../core/types';
 import type { Driver } from '../game/driver';
 import type { BusEvent } from '../game/bus';
-import { hover, osReduceMotion } from '../game/uiState';
+import { hover, osReduceMotion, placingSprinkler } from '../game/uiState';
+import { moveSprinkler, placeSprinkler, sprinklersInHand } from '../core/automation';
 
 const T = BALANCE.field.tileSize;
 const MAX_TILE_SCREEN = 96;
@@ -60,6 +62,8 @@ function plotKey(p: Plot): string {
       return `s${p.fertile ? 'f' : ''}`;
     case 'rock':
       return `r${p.hits}${p.fertile ? 'f' : ''}`;
+    case 'sprinkler':
+      return `k${p.fertile ? 'f' : ''}`;
     case 'crop':
       return `c${p.fertile ? 'f' : ''}${p.watered ? 'w' : ''}${stageOf(p)}${p.variety}`;
   }
@@ -96,7 +100,24 @@ export class FieldView {
   private pan = { x: 0, y: 0 };
 
   // input
-  private painting: { id: number; action: Action | null; visited: Set<string>; last: [number, number] | null } | null = null;
+  /**
+   * §3.4 one press of the pointer. The session's window holds plots already acted on: one action per plot per window.
+   * Without Firm Grip the whole press is one window; with it (v1.0) the brush repeats at the node's rate while held.
+   */
+  private painting: {
+    id: number;
+    tool: Tool;
+    session: HoldSession;
+    last: [number, number] | null;
+    seedHintShown: boolean;
+  } | null = null;
+  /** §3.4 v0.9: harvest floaters within floaterMergeMs merge into one "+N 🥔". */
+  private pendingHarvest: { sum: number; xs: number; ys: number; n: number; start: number } | null = null;
+  /** Dragging a placed sprinkler to a new plot (§4.5). */
+  private sprinklerDrag: { id: number; from: [number, number] } | null = null;
+  // Farmhand figures (§4.5): visual only; they hop to wherever the sim says they acted.
+  private handLayer = new Container();
+  private handViews: Array<{ g: Graphics; fromX: number; fromY: number; toX: number; toY: number; start: number }> = [];
   private pointers = new Map<number, { x: number; y: number }>();
   private gesture: { dist: number; zoom: number; cx: number; cy: number; panX: number; panY: number } | null = null;
   private mousePan: { id: number; x: number; y: number; panX: number; panY: number } | null = null;
@@ -118,7 +139,7 @@ export class FieldView {
     });
     this.host.appendChild(this.app.canvas);
     this.app.canvas.style.touchAction = 'none';
-    this.world.addChild(this.tileLayer, this.overlay, this.fxLayer);
+    this.world.addChild(this.tileLayer, this.overlay, this.handLayer, this.fxLayer);
     this.app.stage.addChild(this.world);
     this.bindInput();
     this.driver.bus.on((e) => this.onEvent(e));
@@ -233,6 +254,19 @@ export class FieldView {
       if (p.hits >= 2) c.moveTo(8, -6).lineTo(4, 1).lineTo(9, 7).stroke({ width: 1.5, color: 0x444448 });
       return;
     }
+    if (p.kind === 'sprinkler') {
+      // §3.2 sprinkler object: a little blue head on a post with spray arcs.
+      c.rect(-2, -2, 4, 14).fill(0x6b6b6e);
+      c.ellipse(0, 12, 9, 4).fill({ color: 0x000000, alpha: 0.18 });
+      c.circle(0, -4, 8).fill(0x3d8fd6);
+      c.circle(-2, -6, 3).fill({ color: 0xffffff, alpha: 0.5 });
+      for (const a of [-2.4, -1.57, -0.7]) {
+        c.moveTo(Math.cos(a) * 11, -4 + Math.sin(a) * 11)
+          .lineTo(Math.cos(a) * 17, -4 + Math.sin(a) * 17)
+          .stroke({ width: 2, color: 0x9fd3ff, alpha: 0.8 });
+      }
+      return;
+    }
     if (p.kind !== 'crop') return;
 
     const stage = stageOf(p);
@@ -270,21 +304,45 @@ export class FieldView {
     }
   }
 
+  /** Sprinkler coverage square centred on (x, y). */
+  private drawCoverage(x: number, y: number, ok: boolean): void {
+    const g = this.driver.game;
+    const f = g.state.field;
+    const r = Math.floor(g.stats.sprinklerRadius);
+    const x0 = (Math.max(f.minX, x - r) - f.minX) * T;
+    const y0 = (Math.max(f.minY, y - r) - f.minY) * T;
+    const x1 = (Math.min(f.minX + f.size - 1, x + r) - f.minX + 1) * T;
+    const y1 = (Math.min(f.minY + f.size - 1, y + r) - f.minY + 1) * T;
+    const col = ok ? 0x7cc4ff : 0xff8a7a;
+    this.overlay.roundRect(x0 + 1, y0 + 1, x1 - x0 - 2, y1 - y0 - 2, 7).fill({ color: col, alpha: 0.12 }).stroke({ width: 2, color: col, alpha: 0.8 });
+  }
+
   private drawOverlay(): void {
     const o = this.overlay;
     o.clear();
-    if (!this.cursor || this.painting?.action === null) return;
+    if (!this.cursor) return;
     const g = this.driver.game;
     const at = this.toPlot(this.cursor.x, this.cursor.y);
     if (!at) return;
-    const action = this.painting?.action ?? resolveAction(g, g.state.tool, at[0], at[1]);
-    if (!action) {
-      // Hovering something Auto can't act on: thin outline of the tile only.
+    // Sprinkler placement / move / hover shows the area it waters.
+    const here = getPlot(g.state.field, at[0], at[1]);
+    if (placingSprinkler.value || this.sprinklerDrag) {
+      this.drawCoverage(at[0], at[1], here?.kind === 'soil');
+      return;
+    }
+    if (!this.painting && here?.kind === 'sprinkler') {
+      this.drawCoverage(at[0], at[1], true);
+      return;
+    }
+    const tool = g.state.tool;
+    const level = tool === 'auto' ? largestBrushLevel(g) : brushLevelFor(g, tool);
+    if (tool === 'auto' && level === 0 && !autoActionFor(here)) {
+      // 1×1 Auto over something it can't act on: thin outline of the tile only.
       const [lx, ly] = this.plotCentreLocal(at[0], at[1]);
       o.roundRect(lx - T / 2 + 1, ly - T / 2 + 1, T - 2, T - 2, 6).stroke({ width: 1.5, color: C.brush, alpha: 0.35 });
       return;
     }
-    const r = brushRect(g.state.field, brushLevelFor(g, action), at[0], at[1]);
+    const r = brushRect(g.state.field, level, at[0], at[1]);
     const f = g.state.field;
     const x0 = (r.x0 - f.minX) * T;
     const y0 = (r.y0 - f.minY) * T;
@@ -329,6 +387,9 @@ export class FieldView {
       }
     }
     this.drawOverlay();
+    this.drawHands(now, rm);
+    this.flushHarvestFloater(now);
+    if (this.painting?.session.poll(now)) this.repeatHold();
     // floaters
     for (let i = this.floaters.length - 1; i >= 0; i--) {
       const fl = this.floaters[i];
@@ -341,6 +402,41 @@ export class FieldView {
       if (!rm) fl.text.y += fl.vy;
       fl.text.alpha = t < 0.6 ? 1 : 1 - (t - 0.6) / 0.4;
     }
+  }
+
+  private drawHands(now: number, rm: boolean): void {
+    const hands = this.driver.game.state.farmhands;
+    while (this.handViews.length < hands.length) {
+      const h = hands[this.handViews.length];
+      const g = new Graphics();
+      // little farmer: shadow, body, head, straw hat
+      g.ellipse(0, 10, 7, 3).fill({ color: 0x000000, alpha: 0.25 });
+      g.roundRect(-5, -2, 10, 12, 4).fill(0x3f6fb0);
+      g.circle(0, -6, 5).fill(0xf0c8a0);
+      g.ellipse(0, -10, 9, 3).fill(0xe8c45a);
+      g.rect(-4, -14, 8, 4).fill(0xe8c45a);
+      this.handLayer.addChild(g);
+      this.handViews.push({ g, fromX: h.x, fromY: h.y, toX: h.x, toY: h.y, start: 0 });
+    }
+    while (this.handViews.length > hands.length) this.handViews.pop()!.g.destroy();
+    const HOP_MS = 250;
+    this.handViews.forEach((v, i) => {
+      const t = rm ? 1 : Math.min(1, (now - v.start) / HOP_MS);
+      const [ax, ay] = this.plotCentreLocal(v.fromX, v.fromY);
+      const [bx, by] = this.plotCentreLocal(v.toX, v.toY);
+      const hop = rm ? 0 : Math.sin(t * Math.PI) * 12;
+      // offset each hand a little so several on one tile stay visible
+      const off = ((i % 3) - 1) * 8;
+      v.g.position.set(ax + (bx - ax) * t + 12 + off, ay + (by - ay) * t + 8 - hop);
+    });
+  }
+
+  private flushHarvestFloater(now: number): void {
+    const ph = this.pendingHarvest;
+    if (!ph || now - ph.start < BALANCE.juice.floaterMergeMs) return;
+    this.pendingHarvest = null;
+    const amt = Math.abs(ph.sum - Math.round(ph.sum)) < 1e-9 ? Math.round(ph.sum).toString() : ph.sum.toFixed(1);
+    this.float(ph.xs / ph.n, ph.ys / ph.n, `+${amt} 🥔`, 0xfff8e1, ph.n > 1 ? 18 : 16);
   }
 
   private float(lx: number, ly: number, text: string, color = 0xfff8e1, size = 16): void {
@@ -366,8 +462,11 @@ export class FieldView {
         const tv = this.tiles.get(key(e.x, e.y));
         if (tv) tv.popUntil = now + POP_MS;
         const [lx, ly] = this.plotCentreLocal(e.x, e.y);
-        const amt = e.amount % 1 === 0 ? e.amount.toString() : e.amount.toFixed(1);
-        this.float(lx, ly, `+${amt} 🥔`);
+        const ph = (this.pendingHarvest ??= { sum: 0, xs: 0, ys: 0, n: 0, start: now });
+        ph.sum += e.amount;
+        ph.xs += lx;
+        ph.ys += ly;
+        ph.n += 1;
         break;
       }
       case 'plant':
@@ -385,7 +484,29 @@ export class FieldView {
         }
         break;
       }
+      case 'farmhand_act': {
+        const v = this.handViews[e.index];
+        if (v) {
+          // start from wherever it currently is (end of its previous hop)
+          v.fromX = v.toX;
+          v.fromY = v.toY;
+          v.toX = e.x;
+          v.toY = e.y;
+          v.start = now;
+        }
+        break;
+      }
+      case 'new_farm':
+      case 'loaded':
+        for (const v of this.handViews) v.g.destroy();
+        this.handViews = [];
+        break;
       case 'out_of_seed': {
+        // §3.4 v0.9: at most once per hold.
+        if (this.painting) {
+          if (this.painting.seedHintShown) break;
+          this.painting.seedHintShown = true;
+        }
         if (now - this.lastSeedHint < 900 || !this.cursor) break;
         this.lastSeedHint = now;
         const s = this.world.scale.x;
@@ -403,6 +524,8 @@ export class FieldView {
   private bindInput(): void {
     const el = this.app.canvas;
     el.addEventListener('contextmenu', (e) => e.preventDefault());
+    // A held button whose pointerup never arrives (alt-tab etc.) must not keep farming.
+    window.addEventListener('blur', () => this.stopPainting());
     el.addEventListener('pointerdown', (e) => this.onDown(e));
     el.addEventListener('pointermove', (e) => this.onMove(e));
     const end = (e: PointerEvent) => this.onUp(e);
@@ -438,18 +561,57 @@ export class FieldView {
       return;
     }
     if (this.pointers.size >= 2) {
-      // second finger: switch from painting to pan/pinch
-      this.painting = null;
+      // second finger: switch from painting to pan/pinch. A two-finger gesture never farms (§3.4 v0.9).
+      this.stopPainting();
+      this.sprinklerDrag = null;
       this.startGesture();
       return;
     }
     if (e.button !== 0) return;
     const at = this.toPlot(e.clientX, e.clientY);
     const g = this.driver.game;
-    // §3.4: action is decided at pointer-down and locked for the whole drag.
-    const action = at ? resolveAction(g, g.state.tool, at[0], at[1]) : g.state.tool === 'auto' ? null : g.state.tool;
-    this.painting = { id: e.pointerId, action, visited: new Set(), last: null };
+    // §4.5 sprinklers: placement mode, or grab a placed sprinkler to move it.
+    if (placingSprinkler.value) {
+      if (at) {
+        this.driver.dispatch((g) => placeSprinkler(g, at[0], at[1]));
+        if (sprinklersInHand(this.driver.game) <= 0) placingSprinkler.value = false;
+      } else placingSprinkler.value = false;
+      return;
+    }
+    if (at && getPlot(g.state.field, at[0], at[1])?.kind === 'sprinkler') {
+      this.sprinklerDrag = { id: e.pointerId, from: at };
+      return;
+    }
+    // §3.4: the first application fires immediately; with Firm Grip the brush then repeats while held.
+    this.stopPainting();
+    const session = new HoldSession(holdRepeatInterval(g), performance.now());
+    this.painting = { id: e.pointerId, tool: g.state.tool, session, last: null, seedHintShown: false };
     if (at) this.paintTo(at);
+  }
+
+  /** Each repeat (a new window) applies the brush where the pointer is now, moving or not. */
+  private repeatHold(): void {
+    const p = this.painting;
+    if (!p) return;
+    const at = this.cursor ? this.toPlot(this.cursor.x, this.cursor.y) : null;
+    if (!at) return;
+    p.last = at;
+    this.applyCells([at]);
+  }
+
+  private stopPainting(): void {
+    this.painting = null;
+  }
+
+  private applyCells(cells: Array<[number, number]>): void {
+    const p = this.painting;
+    if (!p) return;
+    this.driver.dispatch((g) => {
+      for (const [x, y] of cells) {
+        if (p.tool === 'auto') applyAuto(g, x, y, p.session.window);
+        else applyAction(g, p.tool, x, y, p.session.window);
+      }
+    });
   }
 
   private onMove(e: PointerEvent): void {
@@ -473,7 +635,13 @@ export class FieldView {
   private onUp(e: PointerEvent): void {
     this.pointers.delete(e.pointerId);
     if (this.mousePan?.id === e.pointerId) this.mousePan = null;
-    if (this.painting?.id === e.pointerId) this.painting = null;
+    if (this.painting?.id === e.pointerId) this.stopPainting();
+    if (this.sprinklerDrag?.id === e.pointerId) {
+      const from = this.sprinklerDrag.from;
+      const to = this.toPlot(e.clientX, e.clientY);
+      this.sprinklerDrag = null;
+      if (to) this.driver.dispatch((g) => moveSprinkler(g, from[0], from[1], to[0], to[1]));
+    }
     if (this.pointers.size < 2) this.gesture = null;
     if (e.pointerType !== 'mouse') {
       this.cursor = null;
@@ -484,8 +652,7 @@ export class FieldView {
   /** Paint every tile on the line from the last painted tile to `to`, so fast drags don't skip tiles. */
   private paintTo(to: [number, number]): void {
     const p = this.painting;
-    if (!p || !p.action) return;
-    const action = p.action;
+    if (!p) return;
     const from = p.last ?? to;
     let [x0, y0] = from;
     const [x1, y1] = to;
@@ -511,9 +678,7 @@ export class FieldView {
     if (p.last) cells.shift(); // already painted
     p.last = to;
     if (cells.length === 0) return;
-    this.driver.dispatch((g) => {
-      for (const [x, y] of cells) applyAction(g, action, x, y, p.visited);
-    });
+    this.applyCells(cells);
   }
 
   private startGesture(): void {

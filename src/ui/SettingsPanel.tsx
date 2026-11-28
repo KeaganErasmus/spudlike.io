@@ -36,6 +36,23 @@ export function SettingsPanel() {
           </select>
         </label>
         <label class="setting">
+          <span>Sound effects</span>
+          <input
+            type="range"
+            min={0}
+            max={100}
+            step={1}
+            value={Math.round(st.sfxVolume * 100)}
+            disabled={st.sfxMuted}
+            onInput={(e) => set({ sfxVolume: Number((e.target as HTMLInputElement).value) / 100 })}
+          />
+          <span class="small">{Math.round(st.sfxVolume * 100)}%</span>
+        </label>
+        <label class="setting">
+          <span>Mute (M)</span>
+          <input type="checkbox" checked={st.sfxMuted} onChange={(e) => set({ sfxMuted: (e.target as HTMLInputElement).checked })} />
+        </label>
+        <label class="setting">
           <span>Reduce motion</span>
           <input type="checkbox" checked={st.reduceMotion} onChange={(e) => set({ reduceMotion: (e.target as HTMLInputElement).checked })} />
         </label>

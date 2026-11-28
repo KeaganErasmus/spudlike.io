@@ -21,14 +21,15 @@ npm install
 | Desktop app against the dev server (run `npm run dev` first) | `npm run desktop:dev` |
 | Unit tests | `npm test` (watch mode: `npm run test:watch`) |
 | Typecheck only | `npm run typecheck` |
+| Headless balance bot → `balance-report.md` (options: `--seeds 10 --runs 3 --maxMinutes 180 --fixedRetire 25`) | `npm run balance` |
 
 The web build is a plain static site. Host `dist/` anywhere, or open it from disk. Packaging installers (electron-builder) comes in M6.
 
 ## Dev tools
 
-In dev builds, press **`** (backquote) to toggle the debug panel. It can add coins, potatoes and Golden Spuds, ripen all crops, set game speed to ×1/×10/×100, skip time, reset the game, and show the RNG seed. In dev, the browser console also exposes the driver as `window.spud`.
+In dev builds, press **`** (backquote) to toggle the debug panel. It can add coins, potatoes and Golden Spuds, "earn" 10K run coins (to test Retire), ripen all crops, set game speed to ×1/×10/×100, skip time, reset the game, and show the RNG seed. In dev, the browser console also exposes the driver as `window.spud`.
 
-Hotkeys: **Q** Auto · **1** Plant · **2** Water · **3** Harvest. Right/middle-drag or two-finger drag pans the field; the wheel or a pinch zooms.
+Hotkeys: **Q** Auto · **1** Plant · **2** Water · **3** Harvest · **4** place a sprinkler (Esc cancels) · **M** mute sound. Holding the mouse button to keep farming needs the Firm Grip skill. Drag a placed sprinkler to move it. Right/middle-drag or two-finger drag pans the field; the wheel or a pinch zooms.
 
 ## Layout
 
@@ -41,6 +42,7 @@ src/
   ui/       Preact DOM UI (reads state, dispatches actions).
 electron/   Desktop wrapper (saves and flushes before the window closes).
 tests/      Vitest unit tests for the core.
+scripts/    balance.ts: the headless balance bot.
 ```
 
 ## Saves

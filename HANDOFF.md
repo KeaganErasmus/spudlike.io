@@ -39,3 +39,15 @@ Cross-session messages from the coder session were being held, so the reports ar
 3. A hidden but still open browser tab keeps running the sim (throttled timers, catch-up capped at 5 s per wake). Only a closed game is frozen. Is that right, or should a hidden tab freeze too?
 4. Floating text and the out-of-seed hint scale with field zoom.
 5. Tiles are capped at 96 px on screen at default zoom, so a 3×3 field doesn't look huge.
+
+## Questions: Skill Tree, viewable before first Retire (2026-11-28)
+
+The user asked for the Skill Tree ("upgrades") next and wants to be able to look at it before Retire exists (M3). I need the following from the designer, ideally as a GDD update:
+
+1. **Scope:** Ring 0 only, or Rings 0–2 with Rings 1–2 shown as "???" silhouettes? Should buying work now (GS only comes from the debug panel until Retire exists), or should it be view-only with tooltips until M3?
+2. **Layout:** each node's connections and position (angle, radius). If positions are left to me, just give me the edges.
+3. **Ring 1–2 numbers:** max level, cost (base, growth) and exact effect values for each node, and which nodes are 🪙 run-only leaves.
+4. **Fog of war:** when do names show, and are whole rings hidden until their capstone reveals them?
+5. **Effects that depend on later systems** (Muscle Memory, Nest Egg, Night Shift, Pocket Sprinkler, Auto-Sell): should I build their data and stat hooks now and leave them inert until Retire and M2 exist?
+
+Meanwhile I'm building the parts that don't depend on these answers: the node data model and ownership, stat integration, and the pan/zoom tree UI shell.

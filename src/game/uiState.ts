@@ -14,3 +14,6 @@ export const hover = signal<HoverInfo | null>(null);
 export const osReduceMotion = signal(
   typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches,
 );
+
+/** §4.5: the player is placing a sprinkler (next click on soil places it). */
+export const placingSprinkler = signal(false);

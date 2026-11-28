@@ -3,11 +3,16 @@ import { VARIETIES, VARIETY_IDS } from '../data/varieties';
 import { DEFAULT_VARIETY } from '../data/varieties';
 import type { Game } from './game';
 import { ONE } from './num';
+import { tickRates } from './rates';
+import { tickAutoSell, tickFarmhands, waterAroundSprinklers } from './automation';
 
 export function tick(g: Game, dt: number): void {
   const s = g.state;
+  // §5.1a: between runs (after Retire, before Start New Farm) the farm is gone; nothing simulates.
+  if (s.phase !== 'farming') return;
   s.run.timePlayed += dt;
   s.lifetime.timePlayed += dt;
+  tickRates(s, dt);
 
   // §3.3 growth
   let anyPlanted = false;
@@ -22,6 +27,11 @@ export function tick(g: Game, dt: number): void {
     // Snap tiny float error so a 12 s crop is Ready after exactly 12 s of ticks.
     p.progress = next >= 1 - 1e-9 ? 1 : next;
   }
+
+  // §4.5 automation
+  waterAroundSprinklers(g);
+  tickFarmhands(g, dt);
+  tickAutoSell(g, dt);
 
   // §3.5 Grandma: no whole potatoes, nothing planted, can't afford a seed potato.
   if (!anyPlanted && s.coins.lt(g.stats.seedPotatoCost) && VARIETY_IDS.every((v) => s.potatoes[v].lt(1))) {

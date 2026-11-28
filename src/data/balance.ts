@@ -12,6 +12,9 @@ export const BALANCE = {
     fieldSize: 3,
   },
 
+  /** §3.4 / §6.3 v1.0 hold-to-farm repeat interval (ms) by Firm Grip level 1 / 2 / 3. No node = no repeat. */
+  firmGripRepeatMs: [1000, 500, 250],
+
   /** §3.1 field. */
   field: {
     baseMaxSize: 12,
@@ -53,18 +56,20 @@ export const BALANCE = {
   /** §4.4 brush progression by upgrade level. 'field' = whole field. */
   brushSizes: [1, 2, 3, 4, 5, 7, 'field'] as const,
 
-  /** §4.4 run upgrades: cost(level) = baseCost × growth^level. */
+  /** §4.4 run upgrades (GDD v1.2, balance pass #2): cost(level) = baseCost × upgradeCostMultiplier × growth^level. */
   upgrades: {
-    fieldSize: { baseCost: 25, growth: 3.5 }, // max level derived from fieldSizeMax
-    wateringCan: { baseCost: 10, growth: 6, maxLevel: 6 },
-    seedBag: { baseCost: 15, growth: 6, maxLevel: 6 },
-    hoe: { baseCost: 20, growth: 6, maxLevel: 6 },
-    fertilizer: { baseCost: 40, growth: 1.9, maxLevel: 20, yieldAdd: 1 },
-    tilledSoil: { baseCost: 30, growth: 2.2, maxLevel: 15, growTimeMul: 0.9 },
-    marketStall: { baseCost: 50, growth: 2.0, maxLevel: Infinity, sellPriceMul: 1.15 },
-    sprinklers: { baseCost: 200, growth: 2.5, maxLevel: 10 },
-    farmhands: { baseCost: 750, growth: 2.2, maxLevel: 10 },
+    fieldSize: { baseCost: 45, growth: 2.2 }, // max level derived from fieldSizeMax (9, +3 with Bigger Barn)
+    wateringCan: { baseCost: 10, growth: 3.5, maxLevel: 6 },
+    seedBag: { baseCost: 15, growth: 3.5, maxLevel: 6 },
+    hoe: { baseCost: 20, growth: 3.5, maxLevel: 6 },
+    fertilizer: { baseCost: 40, growth: 1.8, maxLevel: 10, yieldAdd: 1 },
+    tilledSoil: { baseCost: 30, growth: 1.8, maxLevel: 10, growTimeMul: 0.9 },
+    marketStall: { baseCost: 50, growth: 1.8, maxLevel: 10, sellPriceMul: 1.2 },
+    sprinklers: { baseCost: 200, growth: 1.8, maxLevel: 8 },
+    farmhands: { baseCost: 500, growth: 1.6, maxLevel: 8 },
   },
+  /** §4.4 v1.2 tuning lever: uniform multiplier on every upgrade's base cost (allowed range 0.5–2). */
+  upgradeCostMultiplier: 0.9,
 
   /** §4.4 teaser reveal conditions (used from M2). */
   unlocks: {
@@ -78,9 +83,18 @@ export const BALANCE = {
     farmhandInterval: 2.0,
   },
 
+  /** §6.3 Ring 2 systems (M5). */
+  ring2: {
+    batteryPer1000: 0.01,
+    batteryCap: 2.0,
+    cloneIntervalSec: 10,
+    fryValueMult: 3,
+  },
+
   /** §5.1 prestige (M3). */
   prestige: {
-    retireMinRunCoins: 10_000,
+    /** §5.1 v0.8: run coins needed to Retire (was 10K). Retire also needs a gain of ≥ 1 ✨. */
+    retireMinRunCoins: 50_000,
     gsDivisor: 1000,
   },
 
@@ -92,6 +106,8 @@ export const BALANCE = {
   /** §3.4 juice. */
   juice: {
     maxAnimMs: 300,
+    /** §3.4 v0.9: harvest floaters within this window merge into one. */
+    floaterMergeMs: 250,
   },
 } as const;
 

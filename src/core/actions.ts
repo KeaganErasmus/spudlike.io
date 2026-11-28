@@ -6,6 +6,7 @@ import { brushRect, getPlot, isReady, key } from './field';
 import { refreshStats, type Game } from './game';
 import { num, numMax, type Num, ZERO } from './num';
 import type { Action, Plot, Settings, Tool, UpgradeId } from './types';
+import { recordEarnings } from './rates';
 
 // ───────────────────────── Field actions ─────────────────────────
 
@@ -17,6 +18,8 @@ export function autoActionFor(p: Plot | undefined): Action | null {
       return 'plant';
     case 'rock':
       return 'harvest'; // clearing rocks is part of Harvest (GDD v0.2 §3.2a)
+    case 'sprinkler':
+      return null; // not plantable; moved by dragging (§4.5)
     case 'crop':
       if (p.progress >= 1) return 'harvest';
       return p.watered ? null : 'water';
@@ -51,6 +54,12 @@ export function harvestYield(g: Game, p: Extract<Plot, { kind: 'crop' }>): numbe
   return g.stats.yieldPerHarvest * g.stats.yieldMult * v.yieldMult * fertile;
 }
 
+function hasSprinklerNear(g: Game, x: number, y: number): boolean {
+  const r = Math.floor(g.stats.sprinklerRadius);
+  for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (getPlot(g.state.field, x + dx, y + dy)?.kind === 'sprinkler') return true;
+  return false;
+}
+
 function plantOne(g: Game, x: number, y: number): 'ok' | 'skip' | 'no_seed' {
   const k = key(x, y);
   const p = g.state.field.plots[k];
@@ -59,6 +68,8 @@ function plantOne(g: Game, x: number, y: number): 'ok' | 'skip' | 'no_seed' {
   if (g.state.potatoes[v].lt(1)) return 'no_seed';
   g.state.potatoes[v] = g.state.potatoes[v].sub(1);
   g.state.field.plots[k] = { kind: 'crop', fertile: p.fertile, variety: v, progress: 0, watered: false, lastVariety: p.lastVariety };
+  // §4.5: a sprinkler waters a plot "the moment a seed is planted there".
+  if (g.state.field.plots[k].kind === 'crop' && hasSprinklerNear(g, x, y)) (g.state.field.plots[k] as { watered: boolean }).watered = true;
   g.events.push({ type: 'plant', x, y, variety: v });
   return 'ok';
 }
@@ -88,6 +99,7 @@ function harvestOne(g: Game, x: number, y: number): boolean {
   g.state.potatoes[p.variety] = g.state.potatoes[p.variety].add(n);
   g.state.run.potatoesHarvested = g.state.run.potatoesHarvested.add(n);
   g.state.lifetime.potatoesHarvested = g.state.lifetime.potatoesHarvested.add(n);
+  recordEarnings(g.state, 0, amount);
   g.state.field.plots[k] = { kind: 'soil', fertile: p.fertile, lastVariety: p.variety };
   g.events.push({ type: 'harvest', x, y, variety: p.variety, amount });
   return true;
@@ -95,11 +107,19 @@ function harvestOne(g: Game, x: number, y: number): boolean {
 
 /**
  * Apply an action with its brush centred on (cx, cy).
- * `visited` holds plot keys already affected during the current drag (each plot at most once per drag).
+ * `visited` holds plot keys already affected in the current hold window (each plot at most once per window, §3.4 v0.9).
  * Returns the number of plots affected.
  */
-export function applyAction(g: Game, action: Action, cx: number, cy: number, visited?: Set<string>): number {
-  const r = brushRect(g.state.field, brushLevelFor(g, action), cx, cy);
+export function applyAction(
+  g: Game,
+  action: Action,
+  cx: number,
+  cy: number,
+  visited?: Set<string>,
+  brushLevel?: number,
+  source: 'player' | 'auto' = 'player',
+): number {
+  const r = brushRect(g.state.field, brushLevel ?? brushLevelFor(g, action), cx, cy);
   let count = 0;
   let outOfSeed = false;
   for (let y = r.y0; y <= r.y1; y++) {
@@ -123,8 +143,59 @@ export function applyAction(g: Game, action: Action, cx: number, cy: number, vis
       }
     }
   }
-  if (outOfSeed) g.events.push({ type: 'out_of_seed' });
+  if (outOfSeed && source === 'player') g.events.push({ type: 'out_of_seed' });
+  if (count > 0) g.events.push({ type: 'farm_action', source, count });
   return count;
+}
+
+/**
+ * §3.4 (v0.9) Auto tool, applied once at (cx, cy): every plot gets its own next action
+ * (Harvest Ready / clear Rock > Water > Plant), each within that action's own brush.
+ * Actions are decided from the state at the start of the application, so a plot gets at most one action
+ * per call (harvesting doesn't replant in the same call). `visited` is the current hold window's set:
+ * plots already acted on in this window are skipped. Returns the number of plots affected.
+ */
+export function applyAuto(g: Game, cx: number, cy: number, visited?: Set<string>): number {
+  const f = g.state.field;
+  const plan: Record<Action, Array<[number, number]>> = { harvest: [], water: [], plant: [] };
+  const planned = new Set<string>();
+  for (const action of ['harvest', 'water', 'plant'] as const) {
+    const r = brushRect(f, brushLevelFor(g, action), cx, cy);
+    for (let y = r.y0; y <= r.y1; y++) {
+      for (let x = r.x0; x <= r.x1; x++) {
+        const k = key(x, y);
+        if (planned.has(k) || visited?.has(k)) continue;
+        if (autoActionFor(f.plots[k]) !== action) continue;
+        planned.add(k);
+        plan[action].push([x, y]);
+      }
+    }
+  }
+  let count = 0;
+  let outOfSeed = false;
+  const mark = (x: number, y: number) => {
+    count++;
+    visited?.add(key(x, y));
+  };
+  // Harvest first so freshly harvested potatoes can be planted elsewhere in the same application.
+  for (const [x, y] of plan.harvest) if (harvestOne(g, x, y)) mark(x, y);
+  for (const [x, y] of plan.water) if (waterOne(g, x, y)) mark(x, y);
+  for (const [x, y] of plan.plant) {
+    const res = plantOne(g, x, y);
+    if (res === 'no_seed') {
+      outOfSeed = true;
+      break;
+    }
+    if (res === 'ok') mark(x, y);
+  }
+  if (outOfSeed) g.events.push({ type: 'out_of_seed' });
+  if (count > 0) g.events.push({ type: 'farm_action', source: 'player', count });
+  return count;
+}
+
+/** The biggest of the three brushes (the Auto tool's hover outline, §3.4 v0.9). */
+export function largestBrushLevel(g: Game): number {
+  return Math.max(g.stats.plantBrush, g.stats.waterBrush, g.stats.harvestBrush);
 }
 
 // ───────────────────────── Market (§4.3) ─────────────────────────
@@ -135,7 +206,7 @@ export function sellPrice(g: Game, v: VarietyId): number {
 
 /** How many whole potatoes "Sell All" would sell (respects Seed Reserve). */
 export function sellableAboveReserve(g: Game, v: VarietyId): Num {
-  return numMax(ZERO, g.state.potatoes[v].floor().sub(g.state.seedReserve));
+  return numMax(ZERO, g.state.potatoes[v].floor().sub(g.state.seedReserve[v] ?? 0));
 }
 
 /** Sell N whole potatoes (Sell 1 / Sell 10 ignore the reserve, GDD v0.2), or 'all' above the reserve. */
@@ -149,6 +220,7 @@ export function sell(g: Game, v: VarietyId, amount: number | 'all'): Num {
   g.state.coins = g.state.coins.add(coins);
   g.state.run.coinsEarned = g.state.run.coinsEarned.add(coins);
   g.state.lifetime.coinsEarned = g.state.lifetime.coinsEarned.add(coins);
+  recordEarnings(g.state, coins.toNumber(), 0);
   g.events.push({ type: 'sell', variety: v, amount: n, coins });
   return n;
 }
@@ -170,8 +242,8 @@ export function buySeeds(g: Game, v: VarietyId, count: number): number {
   return n;
 }
 
-export function setSeedReserve(g: Game, n: number): void {
-  g.state.seedReserve = Math.max(0, Math.floor(n));
+export function setSeedReserve(g: Game, v: VarietyId, n: number): void {
+  g.state.seedReserve[v] = Math.max(0, Math.floor(n));
 }
 
 export function updateSettings(g: Game, patch: Partial<Settings>): void {
@@ -190,7 +262,7 @@ export function selectVariety(g: Game, v: VarietyId): void {
 
 export function upgradeCost(id: UpgradeId, level: number): Num {
   const u = UPGRADE_BY_ID[id];
-  return num(u.growth).pow(level).mul(u.baseCost).ceil();
+  return num(u.growth).pow(level).mul(u.baseCost * BALANCE.upgradeCostMultiplier).ceil();
 }
 
 export function upgradeMaxLevel(g: Game, id: UpgradeId): number {
@@ -205,6 +277,13 @@ export function upgradeStatus(g: Game, id: UpgradeId): UpgradeStatus {
   const lvl = g.state.upgrades[id];
   if (lvl >= upgradeMaxLevel(g, id)) return 'maxed';
   return g.state.coins.gte(upgradeCost(id, lvl)) ? 'buyable' : 'unaffordable';
+}
+
+/** Bulk Discount (§6.3): buy as many levels as affordable. Returns levels bought. */
+export function buyMaxUpgrade(g: Game, id: UpgradeId): number {
+  let n = 0;
+  while (n < 10_000 && buyUpgrade(g, id)) n++;
+  return n;
 }
 
 export function buyUpgrade(g: Game, id: UpgradeId): boolean {

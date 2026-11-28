@@ -9,9 +9,14 @@ import { Toasts } from './Toasts';
 import { PlotTooltip } from './PlotTooltip';
 import { DebugPanel } from './DebugPanel';
 import { useHotkeys } from './hotkeys';
+import { RetireDialog, RetirementParty } from './RetireScreens';
+import { SkillTree } from './SkillTree';
+import { partyOpen } from './uiSignals';
+import { useGame } from './hooks';
 
 export function App() {
   const host = useRef<HTMLDivElement>(null);
+  const g = useGame();
   const [debugOpen, setDebugOpen] = useState(false);
   useHotkeys(() => setDebugOpen((v) => !v));
 
@@ -19,6 +24,10 @@ export function App() {
     if (!host.current) return;
     const view = new FieldView(driver, host.current);
     view.init().catch((err) => console.error('Field renderer failed to start', err));
+    // §5.1a step 3: the party screen follows a Retire made this session.
+    return driver.bus.on((e) => {
+      if (e.type === 'retire') partyOpen.value = true;
+    });
   }, []);
 
   return (
@@ -31,6 +40,9 @@ export function App() {
       <ToolBar />
       <Toasts />
       <PlotTooltip />
+      <RetireDialog />
+      {g.state.phase === 'betweenRuns' && !partyOpen.value && <SkillTree between onClose={() => {}} />}
+      <RetirementParty onContinue={() => {}} />
       {import.meta.env.DEV && debugOpen && <DebugPanel onClose={() => setDebugOpen(false)} />}
     </div>
   );

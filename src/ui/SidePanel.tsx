@@ -2,19 +2,22 @@ import { useState } from 'preact/hooks';
 import { MarketPanel } from './MarketPanel';
 import { UpgradesPanel } from './UpgradesPanel';
 import { SettingsPanel } from './SettingsPanel';
+import { SkillTree } from './SkillTree';
+import { StatsPanel } from './StatsPanel';
 
 type Tab = 'market' | 'upgrades' | 'skills' | 'stats' | 'settings';
 
 const TABS: Array<{ id: Tab; label: string; soon?: string }> = [
   { id: 'market', label: 'Market' },
   { id: 'upgrades', label: 'Upgrades' },
-  { id: 'skills', label: 'Skills', soon: 'The Skill Tree arrives with Retiring.' },
-  { id: 'stats', label: 'Stats', soon: 'Stats are coming soon.' },
+  { id: 'skills', label: 'Skills' },
+  { id: 'stats', label: 'Stats' },
   { id: 'settings', label: '⚙' },
 ];
 
 export function SidePanel() {
   const [tab, setTab] = useState<Tab>('market');
+  const [treeOpen, setTreeOpen] = useState(false);
   const current = TABS.find((t) => t.id === tab)!;
   return (
     <aside class="side">
@@ -23,7 +26,7 @@ export function SidePanel() {
           <button
             key={t.id}
             class={`tab ${tab === t.id ? 'active' : ''} ${t.soon ? 'soon' : ''}`}
-            onClick={() => setTab(t.id)}
+            onClick={() => (t.id === 'skills' ? setTreeOpen(true) : setTab(t.id))}
             title={t.id === 'settings' ? 'Settings' : t.label}
           >
             {t.label}
@@ -34,8 +37,10 @@ export function SidePanel() {
         {tab === 'market' && <MarketPanel />}
         {tab === 'upgrades' && <UpgradesPanel />}
         {tab === 'settings' && <SettingsPanel />}
+        {tab === 'stats' && <StatsPanel />}
         {current.soon && <p class="muted center">{current.soon}</p>}
       </div>
+      {treeOpen && <SkillTree onClose={() => setTreeOpen(false)} />}
     </aside>
   );
 }

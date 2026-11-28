@@ -13,7 +13,8 @@
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
     "desktop": "npm run build && electron .",
-    "desktop:dev": "electron . --dev-url=http://localhost:5173"
+    "desktop:dev": "electron . --dev-url=http://localhost:5173",
+    "balance": "vite-node scripts/balance.ts"
   },
   "dependencies": {
     "@fontsource/nunito": "^5.3.0",

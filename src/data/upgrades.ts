@@ -122,7 +122,6 @@ export const UPGRADES: UpgradeDef[] = [
     effects: [{ kind: 'stat', stat: 'sprinklerCount', op: 'add', value: 1 }],
     show: (s) => `${s.sprinklerCount} sprinklers`,
     isRevealed: (st) => st.run.coinsEarned.gte(BALANCE.unlocks.sprinklersRunCoins),
-    notYetImplemented: true, // M2
   },
   {
     id: 'farmhands',
@@ -134,7 +133,6 @@ export const UPGRADES: UpgradeDef[] = [
     effects: [{ kind: 'stat', stat: 'farmhandCount', op: 'add', value: 1 }],
     show: (s) => `${s.farmhandCount} farmhands`,
     isRevealed: (st) => st.upgrades.fieldSize >= BALANCE.unlocks.farmhandsFieldSizeLevel,
-    notYetImplemented: true, // M2
   },
 ];
 

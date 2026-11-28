@@ -1,3 +1,4 @@
+import { BALANCE } from '../src/data/balance';
 import { describe, expect, it } from 'vitest';
 import { createGame, newGameState, type Game } from '../src/core/game';
 import { applyAction, autoActionFor, buySeeds, buyUpgrade, resolveAction, sell, upgradeCost, upgradeStatus } from '../src/core/actions';
@@ -166,9 +167,11 @@ describe('market (§4.3)', () => {
 
 describe('upgrades (§4.4)', () => {
   it('cost = base × growth^level', () => {
-    expect(upgradeCost('fieldSize', 0).toNumber()).toBe(25);
-    expect(upgradeCost('fieldSize', 1).toNumber()).toBe(Math.ceil(25 * 3.5));
-    expect(upgradeCost('wateringCan', 2).toNumber()).toBe(360);
+    const U = BALANCE.upgrades;
+    const m = BALANCE.upgradeCostMultiplier;
+    expect(upgradeCost('fieldSize', 0).toNumber()).toBe(Math.ceil(U.fieldSize.baseCost * m));
+    expect(upgradeCost('fieldSize', 1).toNumber()).toBe(Math.ceil(U.fieldSize.baseCost * m * U.fieldSize.growth));
+    expect(upgradeCost('wateringCan', 2).toNumber()).toBe(Math.ceil(U.wateringCan.baseCost * m * U.wateringCan.growth ** 2));
   });
 
   it('Field Size grows the field keeping coordinates stable', () => {
@@ -200,7 +203,7 @@ describe('upgrades (§4.4)', () => {
     buyUpgrade(g, 'tilledSoil');
     expect(g.stats.growTime).toBeCloseTo(10.8);
     buyUpgrade(g, 'marketStall');
-    expect(g.stats.sellPriceMult).toBeCloseTo(1.15);
+    expect(g.stats.sellPriceMult).toBeCloseTo(BALANCE.upgrades.marketStall.sellPriceMul);
   });
 
   it('Sprinklers / Farmhands are not buyable in M1', () => {
@@ -251,7 +254,7 @@ describe('saves (§12.2)', () => {
     fastForward(g, 3.35, 0.05);
     g.state.potatoes.yukon = g.state.potatoes.yukon.add(0.5);
     g.state.tool = 'water';
-    g.state.seedReserve = 17;
+    g.state.seedReserve.yukon = 17;
 
     const loaded = createGame(deserialize(serialize(g.state)));
     expect(loaded.state).toEqual(g.state);
@@ -282,5 +285,67 @@ describe('number formatting (§4.6)', () => {
     expect(formatNum(1.5e33)).toBe('1.50Dc');
     expect(formatNum(num('1.23e36'))).toBe('1.23e36');
     expect(formatNum(1234, 'scientific')).toBe('1.23e3');
+  });
+});
+
+describe('hold-to-farm Auto (§3.4 v0.9)', () => {
+  it('resolves each plot in the brush to its own next action', async () => {
+    const { applyAuto } = await import('../src/core/actions');
+    const g = cleanGame();
+    g.state.potatoes.yukon = num(20);
+    g.stats.plantBrush = 2;
+    g.stats.waterBrush = 2;
+    g.stats.harvestBrush = 2; // 3×3 brushes covering the whole 3×3 field
+    applyAction(g, 'plant', 0, 0, undefined, 0); // (0,0) planted, dry
+    applyAction(g, 'plant', 1, 0, undefined, 0);
+    crop(g, 1, 0).progress = 1; // (1,0) ready
+    g.state.field.plots[key(2, 2)] = { kind: 'rock', fertile: false, hits: 0 };
+    const n = applyAuto(g, 1, 1);
+    expect(crop(g, 0, 0).watered).toBe(true); // dry crop → watered
+    expect(getPlot(g.state.field, 1, 0)!.kind).toBe('soil'); // ready → harvested (not replanted in the same application)
+    expect((getPlot(g.state.field, 2, 2) as Extract<Plot, { kind: 'rock' }>).hits).toBe(1); // rock → hit
+    expect(crop(g, 2, 0).kind).toBe('crop'); // soil → planted
+    expect(n).toBe(1 + 1 + 1 + 6); // water, harvest, rock, 6 empty soils planted
+  });
+
+  it('acts on each plot at most once per window; a new window allows the next action', async () => {
+    const { applyAuto } = await import('../src/core/actions');
+    const g = cleanGame();
+    const win1 = new Set<string>();
+    expect(applyAuto(g, 0, 0, win1)).toBe(1); // plant
+    expect(applyAuto(g, 0, 0, win1)).toBe(0); // same window: no water yet
+    expect(crop(g, 0, 0).watered).toBe(false);
+    const win2 = new Set<string>();
+    expect(applyAuto(g, 0, 0, win2)).toBe(1); // next window: water
+    expect(crop(g, 0, 0).watered).toBe(true);
+    fastForward(g, 12, 0.05);
+    expect(applyAuto(g, 0, 0, new Set())).toBe(1); // ripe → harvest
+    expect(getPlot(g.state.field, 0, 0)!.kind).toBe('soil');
+  });
+
+  it('uses each action\'s own brush', async () => {
+    const { applyAuto } = await import('../src/core/actions');
+    const g = cleanGame();
+    g.state.potatoes.yukon = num(20);
+    g.stats.plantBrush = 2; // 3×3 plant brush, 1×1 water brush
+    for (const [x, y] of [[0, 0], [2, 2]] as const) applyAction(g, 'plant', x, y, undefined, 0);
+    applyAuto(g, 1, 1);
+    expect(crop(g, 0, 0).watered).toBe(false); // outside the 1×1 water brush
+    expect(crop(g, 1, 1).kind).toBe('crop'); // planted by the 3×3 plant brush
+  });
+});
+
+describe('farm_action events for sound (§11 v1.1)', () => {
+  it('one event per application that changed something; none for a no-op', async () => {
+    const { applyAuto } = await import('../src/core/actions');
+    const g = cleanGame();
+    g.stats.plantBrush = 2;
+    g.events = [];
+    applyAction(g, 'plant', 1, 1);
+    expect(g.events.filter((e) => e.type === 'farm_action')).toEqual([{ type: 'farm_action', source: 'player', count: 5 }]);
+    g.events = [];
+    expect(applyAction(g, 'harvest', 1, 1)).toBe(0); // nothing ready: no-op
+    expect(applyAuto(g, 2, 2, new Set(['2,2']))).toBe(0); // only plot already used this window
+    expect(g.events.some((e) => e.type === 'farm_action')).toBe(false);
   });
 });

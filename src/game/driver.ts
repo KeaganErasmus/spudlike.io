@@ -11,9 +11,23 @@ import { EventBus } from './bus';
 const SAVE_KEY = 'spudlike.save';
 /** §12.5 backup slot: always holds the previous known-good save. */
 const BACKUP_KEY = 'spudlike.save.backup';
+
+/** Never silently destroy a save: anything that fails to load is copied here first. */
+function keepCorrupt(text: string): void {
+  try {
+    localStorage.setItem(`spudlike-corrupt-${Date.now()}`, text);
+  } catch {
+    /* storage full: nothing more we can do */
+  }
+}
 const STEP = 1 / BALANCE.ticksPerSecond;
-/** Max sim time caught up in one loop call (stops a spiral after the tab was throttled). */
-const MAX_CATCHUP_SECONDS = 5;
+/**
+ * §12.5 (v0.4): a hidden-but-open game catches up on the FULL real elapsed time.
+ * Gaps longer than this use the coarse fast-forward path instead of 20 Hz steps.
+ */
+const FAST_FORWARD_AFTER_SECONDS = 2;
+/** Upper bound on coarse steps per catch-up, so even a week-long gap stays quick (step grows instead). */
+const MAX_FAST_FORWARD_STEPS = 20_000;
 
 export class Driver {
   game: Game;
@@ -33,11 +47,15 @@ export class Driver {
   private startupToast: string | null = null;
 
   constructor() {
-    this.game = createGame(this.loadOrNew());
+    this.game = this.loadOrNew();
   }
 
-  /** §12.5: auto-load main save, fall back to backup, else a new game. No "Continue?" prompt. */
-  private loadOrNew() {
+  /**
+   * §12.5: auto-load the main save, fall back to the backup, else a new game. No "Continue?" prompt.
+   * Each attempt covers parse, migrate AND hydrate (createGame + a dry-run tick), so a save that parses
+   * but crashes the sim is also caught. Bad saves are kept under `spudlike-corrupt-<timestamp>`.
+   */
+  private loadOrNew(): Game {
     const read = (k: string): string | null => {
       try {
         return localStorage.getItem(k);
@@ -45,34 +63,50 @@ export class Driver {
         return null;
       }
     };
+    const attempt = (text: string): Game => {
+      const g = createGame(deserialize(text));
+      // Dry run on a throwaway copy: catches saves that load but break the simulation.
+      tick(createGame(deserialize(text)), 1 / BALANCE.ticksPerSecond);
+      return g;
+    };
     const main = read(SAVE_KEY);
     if (main) {
       try {
-        const st = deserialize(main);
+        const g = attempt(main);
         this.lastGood = main;
-        return st;
+        return g;
       } catch (err) {
-        console.error('Main save is corrupt', err);
-        try {
-          localStorage.setItem(SAVE_KEY + '.broken.' + Date.now(), main); // keep it for debugging
-        } catch {
-          /* ignore */
-        }
+        console.error('Main save failed to load', err);
+        keepCorrupt(main);
       }
     }
     const backup = read(BACKUP_KEY);
     if (backup) {
       try {
-        const st = deserialize(backup);
+        const g = attempt(backup);
         this.lastGood = backup;
         if (main) this.startupToast = 'Your save was damaged, so the backup was loaded.';
-        return st;
+        return g;
       } catch (err) {
-        console.error('Backup save is corrupt too', err);
+        console.error('Backup save failed to load', err);
+        keepCorrupt(backup);
       }
     }
-    if (main) this.startupToast = 'Your save could not be read. Starting a new farm.';
-    return newGameState(randomSeed(), Date.now());
+    if (main) this.startupToast = 'Your save could not be read, so a new farm was started. The old save was kept.';
+    return createGame(newGameState(randomSeed(), Date.now()));
+  }
+
+  /** Used by the error screen: switch to the backup save (or a fresh game), keeping the current save. */
+  recoverFromCrash(): void {
+    try {
+      const main = localStorage.getItem(SAVE_KEY);
+      if (main) keepCorrupt(main);
+      const backup = localStorage.getItem(BACKUP_KEY);
+      localStorage.removeItem(SAVE_KEY);
+      if (backup) localStorage.setItem(SAVE_KEY, backup);
+    } catch (err) {
+      console.error('recover failed', err);
+    }
   }
 
   start(): void {
@@ -82,13 +116,16 @@ export class Driver {
     const saveNow = () => this.save();
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden') saveNow();
+      else this.loop(); // catch up immediately when the tab comes back
     });
     window.addEventListener('pagehide', saveNow);
     window.addEventListener('beforeunload', saveNow);
     // Electron's main process calls this before letting the window close (§12.5).
     (window as unknown as { __spudlikeSave?: () => boolean }).__spudlikeSave = () => this.save();
-    if (this.startupToast) this.bus.emit({ type: 'toast', text: this.startupToast, kind: 'warn' });
+    // Delay so the UI's bus subscriptions (Preact effects run after the first paint) exist.
+    const toast = this.startupToast;
     this.startupToast = null;
+    if (toast) setTimeout(() => this.bus.emit({ type: 'toast', text: toast, kind: 'warn' }), 500);
   }
 
   stop(): void {
@@ -98,11 +135,17 @@ export class Driver {
 
   private loop(): void {
     const now = performance.now();
-    let elapsed = (now - this.last) / 1000;
+    let elapsed = Math.max(0, (now - this.last) / 1000);
     this.last = now;
     if (this.paused) return;
-    elapsed = Math.min(elapsed, MAX_CATCHUP_SECONDS);
-    this.acc += elapsed * this.speed;
+    const simSeconds = elapsed * this.speed;
+    if (elapsed > FAST_FORWARD_AFTER_SECONDS) {
+      // Throttled background tab / sleeping laptop: catch up in coarse steps at 100% efficiency.
+      const step = Math.max(1, simSeconds / MAX_FAST_FORWARD_STEPS);
+      fastForward(this.game, simSeconds, step);
+      this.flush();
+      elapsed = Math.min(elapsed, 1); // don't trigger an autosave storm
+    } else this.acc += simSeconds;
     let steps = 0;
     // At high debug speeds, take bigger steps rather than thousands of small ones.
     const step = this.speed > 10 ? STEP * (this.speed / 10) : STEP;
@@ -128,7 +171,9 @@ export class Driver {
     let purchase = false;
     for (const e of drainEvents(this.game)) {
       this.bus.emit(e);
-      if (e.type === 'buy') purchase = true;
+      // §12.5 / §5.1a step 6: save immediately on purchases, Retire and Start New Farm.
+      if (e.type === 'buy' || e.type === 'skill_bought' || e.type === 'retire' || e.type === 'new_farm') purchase = true;
+      if (e.type === 'unlock' && e.what.startsWith('ring')) this.bus.emit({ type: 'toast', text: `A new ring of the Skill Tree is revealed!`, kind: 'good' });
       if (e.type === 'grandma') this.bus.emit({ type: 'toast', text: 'Grandma sent a potato. She believes in you.', kind: 'good' });
     }
     this.revision.value++;

@@ -3,6 +3,7 @@
 import { BALANCE } from '../data/balance';
 import { UPGRADES } from '../data/upgrades';
 import type { Effect, GameState, StatId, Stats, UpgradeId } from './types';
+import { ownedNodeLevels } from './skills';
 
 export function baseStats(): Stats {
   return {
@@ -31,6 +32,12 @@ export function baseStats(): Stats {
     rockChance: BALANCE.terrain.rockChance,
     fertileChance: BALANCE.terrain.fertileChance,
     rockHitsToClear: BALANCE.terrain.rockHitsToClear,
+    keepToolLevel: 0,
+    cropRotationBonus: 0,
+    compostChance: 0,
+    sentientChance: 0,
+    cloneRate: 0,
+    holdRepeatMs: 0,
   };
 }
 
@@ -47,13 +54,29 @@ function upgradeSources(levels: Record<UpgradeId, number>): Source[] {
   return out;
 }
 
+function skillSources(state: GameState): Source[] {
+  const out: Source[] = [];
+  for (const { node, level } of ownedNodeLevels(state)) for (const effect of node.effects) out.push({ effect, times: level });
+  return out;
+}
+
+/** Total add for `times` levels (byLevel tables give the total at each level). */
+function addAmount(e: Extract<Effect, { kind: 'stat' }>, times: number): number {
+  if (e.byLevel) return e.byLevel[Math.min(times, e.byLevel.length) - 1] ?? 0;
+  return e.value * times;
+}
+function mulAmount(e: Extract<Effect, { kind: 'stat' }>, times: number): number {
+  if (e.byLevel) return e.byLevel[Math.min(times, e.byLevel.length) - 1] ?? 1;
+  return Math.pow(e.value, times);
+}
+
 export function applySources(sources: Source[]): Stats {
   const stats = baseStats();
   for (const { effect, times } of sources) {
-    if (effect.kind === 'stat' && effect.op === 'add') stats[effect.stat] += effect.value * times;
+    if (effect.kind === 'stat' && effect.op === 'add') stats[effect.stat] += addAmount(effect, times);
   }
   for (const { effect, times } of sources) {
-    if (effect.kind === 'stat' && effect.op === 'mul') stats[effect.stat] *= Math.pow(effect.value, times);
+    if (effect.kind === 'stat' && effect.op === 'mul') stats[effect.stat] *= mulAmount(effect, times);
   }
   return stats;
 }
@@ -66,9 +89,9 @@ function derivedRules(stats: Stats, levels: Record<UpgradeId, number>): void {
   stats.fieldSize = Math.min(stats.fieldSize, stats.fieldSizeMax);
 }
 
-/** Compute stats for the given upgrade levels (lets the UI preview "next level"). `_state` will supply skill tree / almanac sources from M3. */
-export function computeStatsFor(_state: GameState, levels: Record<UpgradeId, number>): Stats {
-  const stats = applySources(upgradeSources(levels));
+/** Compute stats for the given upgrade levels (lets the UI preview "next level"). Skill nodes come from `state`. */
+export function computeStatsFor(state: GameState, levels: Record<UpgradeId, number>): Stats {
+  const stats = applySources([...upgradeSources(levels), ...skillSources(state)]);
   derivedRules(stats, levels);
   return stats;
 }

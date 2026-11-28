@@ -36,15 +36,15 @@ export function MarketPanel() {
         </div>
         <label class="reserve">
           <span>
-            Keep <b>{s.seedReserve}</b> potatoes for planting
+            Keep <b>{s.seedReserve[v]}</b> {VARIETIES[v].name} for planting
           </span>
           <input
             type="range"
             min={0}
             max={200}
             step={1}
-            value={Math.min(200, s.seedReserve)}
-            onInput={(e) => driver.dispatch((g) => setSeedReserve(g, Number((e.target as HTMLInputElement).value)))}
+            value={Math.min(200, s.seedReserve[v])}
+            onInput={(e) => driver.dispatch((g) => setSeedReserve(g, v, Number((e.target as HTMLInputElement).value)))}
           />
         </label>
         <p class="muted small">Sell All never goes below this reserve. Sell 1 and Sell 10 ignore it.</p>

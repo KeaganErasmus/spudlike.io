@@ -1,7 +1,7 @@
 // §12.4 dev debug panel (dev builds only; toggle with `).
 import { useState } from 'preact/hooks';
 import { driver } from '../game/driver';
-import { debugAddCoins, debugAddGoldenSpuds, debugAddPotatoes, debugReadyAll } from '../core/debug';
+import { debugAddCoins, debugAddGoldenSpuds, debugAddPotatoes, debugEarnCoins, debugReadyAll } from '../core/debug';
 import { useGame } from './hooks';
 
 export function DebugPanel({ onClose }: { onClose: () => void }) {
@@ -36,6 +36,9 @@ export function DebugPanel({ onClose }: { onClose: () => void }) {
       </div>
       <div class="row">
         <button onClick={() => driver.dispatch((g) => debugAddGoldenSpuds(g, 10))}>+10 ✨</button>
+        <button onClick={() => driver.dispatch((g) => debugEarnCoins(g, 10_000))} title="Counts as earned this run">
+          Earn 10K 🪙
+        </button>
         <button onClick={() => driver.dispatch((g) => debugReadyAll(g))}>Ripen all</button>
       </div>
       <div class="row">

@@ -1,7 +1,7 @@
 # SPUDLIKE — Game Design Document
 
 > **Working title:** *Spudlike* (a potato roguelike). Easy to change later.
-> **Version:** 0.3 · **Date:** 2026-11-28
+> **Version:** 1.2 · **Date:** 2026-11-28
 > **Roles:** Designer = the `potato-farming-f7` session · Coder = the `potato-farming-e9` session · Final say = the user
 > **Status:** Ready for implementation of Milestones M0–M1. Later milestones are designed in less detail and will be refined as we playtest.
 
@@ -32,7 +32,7 @@
 1. **Satisfying clicks first.** Planting, watering and harvesting by hand must feel good (juice, pops, numbers) before automation exists, because automation is only rewarding if the manual work was satisfying.
 2. **Every prestige changes something.** A prestige should unlock a new mechanic or a new kind of decision, not only a bigger multiplier.
 3. **Escalating absurdity, consistent logic.** Ideas get sillier as the tree expands outward, but each one is a clear mechanical rule.
-4. **Readable at a glance.** Simple 2D art and clear numbers. The player always knows what to click next and what the next goal is.
+4. **Readable at a glance.** Simple 2D art and clear numbers. The player can always see what every action and upgrade does and what it costs. **The game never recommends choices**: the player decides what to buy next (user decision, v0.7).
 
 **Target platforms:** Web browser (desktop and mobile/touch) and desktop app (Windows first; macOS/Linux welcome).
 
@@ -105,11 +105,21 @@ When Field Size increases, the grid grows outward and is re-centred on screen. *
 
 ### 3.4 Interaction (click tiles directly)
 - **Tool bar** (bottom): `Auto` (default) · `Plant` · `Water` · `Harvest`. Hotkeys: `Q` = Auto, `1` = Plant, `2` = Water, `3` = Harvest. In dev builds, `` ` `` toggles the debug panel.
-- **Auto tool:** the action is decided by the state of the plot under the cursor **at pointer-down** (see §3.2). It stays **locked for the whole drag**, like a paint mode. So dragging from a Ready plot harvests everything Ready along the path and ignores other plots.
-- **Brush:** each action has its own brush size from its upgrade (Seed Bag, Watering Can, Hoe; §4). The brush is a square centred on the cursor. Show a faint brush outline on hover (desktop).
-- **Drag-painting** works with mouse and touch. Each plot is affected at most once per drag.
+- **Auto tool (v0.9, hold-to-farm):** each plot gets **its own** next action from its state (§3.2): Harvest Ready > Water Dry > Plant Soil > hit Rock. Nothing is locked at pointer-down any more, so one sweep harvests, waters and replants.
+  - Each action uses its own brush around the cursor. The Hoe brush covers harvesting and rocks, the Watering Can brush covers watering, and the Seed Bag brush covers planting.
+  - A plot receives **at most one action per application**. Ripe plots get harvested in one application and replanted in the next one.
+- **Explicit tools** (Plant / Water / Harvest) only ever do their own action, which is useful for precise work.
+- **Brush:** each action has its own brush size from its upgrade (Seed Bag, Watering Can, Hoe; §4). The brush is a square centred on the cursor. Show a faint brush outline on hover (desktop). With Auto, show the largest of the three brushes.
+- **Base behaviour (no Firm Grip):** click, or press and drag. Each plot under the brush path gets **one** application per press. Holding still does nothing more.
+- **Hold to farm (v1.0: a Skill Tree unlock, the Firm Grip node in §6.3).** With Firm Grip, while the mouse button or finger is held down, the brush **repeats automatically** every `holdRepeatMs`. It's set by the node's level: **1000 / 500 / 250 ms** (1 / 2 / 4 applications/s). The repeat happens whether the cursor is still or moving. The details below apply once it's unlocked.
+  - The first application happens instantly on pointer-down, so a single click still feels immediate.
+  - Holding still over a growing crop harvests it the moment it ripens, then replants and waters it on the following applications.
+  - **Moving while held** paints along the path, with line interpolation so fast moves don't skip plots. Plots crossed between repeats get one application as the cursor passes over them. A plot can't be acted on more than once per 250 ms window.
+  - Works with mouse and touch. A two-finger gesture still pans/zooms and never farms.
+  - "Out of seed potatoes!" shows at most once per hold, not on every repeat.
+  - Juice still plays on each harvest, but floaters merge when several harvests land in the same ~250 ms (show "+27 🥔" once, not nine "+3"s), so the screen doesn't flood.
 - Planting stops when potatoes run out. Show a gentle "Out of seed potatoes!" hint near the cursor.
-- **Juice:** on harvest, a floating `+3 🥔` number and a small squash-and-stretch pop. On sell, a coin sparkle on the coin counter. Animations are short (≤ 300 ms) and must never block input.
+- **Juice:** on harvest, a floating `+3 🥔` number and a small squash-and-stretch pop. On sell, a coin sparkle on the coin counter. Pops and squashes are short (≤ 300 ms). Floating numbers and hints may stay on screen up to ~700 ms so they're readable, and they scale with field zoom. Nothing may block input. Tiles render at most 96 px at default zoom.
 
 ### 3.5 Anti-softlock
 If the player has **0 potatoes, no planted plots and fewer coins than one Seed Potato**, Grandma mails them **1 free potato** (small toast: "Grandma sent a potato. She believes in you."). Fully automatic.
@@ -134,24 +144,27 @@ If the player has **0 potatoes, no planted plots and fewer coins than one Seed P
 ### 4.3 Market
 - **Sell potatoes:** base **1 coin** per potato (×variety price ×multipliers). Buttons: `Sell 1`, `Sell 10`, `Sell All (above reserve)`.
 - **Buy Seed Potato:** **2 coins** each (`Buy 1`, `Buy 10`). This is mainly a fallback, and later the way to get a new variety's first seeds.
-- **Seed Reserve slider:** "Keep N potatoes for planting." `Sell All` and Auto-Sell never go below it. Default 10. `Sell 1` and `Sell 10` are deliberate manual choices, so they **ignore** the reserve.
+- **Seed Reserve slider:** "Keep N potatoes for planting." `Sell All` and Auto-Sell never go below it. Default 10. The reserve is set **per variety**. `Sell 1` and `Sell 10` are deliberate manual choices, so they **ignore** the reserve.
 
 ### 4.4 Run upgrades (first-pass numbers)
 Cost formula: `cost(level) = baseCost × growth^level` (level = current level, so the first purchase costs `baseCost`).
 
 **Brush progression** (used by Seed Bag, Watering Can and Hoe): level 0 = 1×1 → 1 = 2×2 → 2 = 3×3 → 3 = 4×4 → 4 = 5×5 → 5 = 7×7 → 6 = whole field.
 
-| Upgrade | Effect per level | Max level | Base cost | Growth |
-|---|---|---|---|---|
-| **Field Size** | +1 grid side (3×3 → 12×12) | 9 | 25 | ×3.5 |
-| **Watering Can** | Water brush (progression above) | 6 | 10 | ×6 |
-| **Seed Bag** ("seed distribution") | Plant brush | 6 | 15 | ×6 |
-| **Hoe** | Harvest brush; also clears Rocks in one swing | 6 | 20 | ×6 |
-| **Fertilizer** | +1 base yield per harvest | 20 | 40 | ×1.9 |
-| **Tilled Soil** | Grow time ×0.9 (multiplicative), floor 1 s | 15 | 30 | ×2.2 |
-| **Market Stall** | Sell price ×1.15 (multiplicative) | ∞ | 50 | ×2.0 |
-| **Sprinklers** | +1 sprinkler to place (§4.5) | 10 | 200 | ×2.5 |
-| **Farmhands** | +1 farmhand (§4.5) | 10 | 750 | ×2.2 |
+| Upgrade | Effect per level | Max level | Base cost | Growth | Cost of last level | Total to max |
+|---|---|---|---|---|---|---|
+| **Field Size** | +1 grid side (3×3 → 12×12) | 9 | 40 | ×2.2 | 22.0K | 40.2K |
+| **Watering Can** | Water brush (progression above) | 6 | 10 | ×3.5 | 5.3K | 7.3K |
+| **Seed Bag** ("seed distribution") | Plant brush | 6 | 15 | ×3.5 | 7.9K | 11.0K |
+| **Hoe** | Harvest brush; also clears Rocks in one swing | 6 | 20 | ×3.5 | 10.5K | 14.7K |
+| **Fertilizer** | +1 base yield per harvest (3 → 13) | 10 | 40 | ×1.8 | 7.9K | 17.8K |
+| **Tilled Soil** | Grow time ×0.9 (multiplicative; ×0.35 at max), floor 1 s | 10 | 30 | ×1.8 | 6.0K | 13.4K |
+| **Market Stall** | Sell price **×1.2** (multiplicative; ×6.2 at max) | 10 | 50 | ×1.8 | 9.9K | 22.3K |
+| **Sprinklers** | +1 sprinkler to place (§4.5) | 8 | 200 | ×1.8 | 12.2K | 27.3K |
+| **Farmhands** | +1 farmhand (§4.5) | 8 | 500 | ×1.6 | 13.4K | 35.0K |
+| | | | | | **All upgrades maxed** | **≈ 188.9K** |
+
+**Run ceiling (v1.2).** Buying everything in a run should cost roughly **150–200K coins**, so a perfect bot can max out at ~13–15 min of run 1. Income then levels off, and the best moment to retire follows soon after (target ~15–25 min for the bot, ~20–30 min for humans). Later runs reach the ceiling sooner, and the Skill Tree raises the ceiling through multipliers and extra levels (e.g. Bigger Barn adds 3 Field Size levels on the same curve: 53K / 117K / 258K). If later content needs more coin sinks, they come from the 🪙 nodes and new upgrades, not from making these curves steeper.
 
 Upgrades are shown in an **Upgrades** panel as cards: name, level, current → next effect, cost. A card is greyed out when unaffordable and shows "MAX" when maxed. Locked upgrades (Sprinklers until 100 coins earned this run; Farmhands until Field Size ≥ 2) appear as "???" teasers.
 
@@ -170,13 +183,31 @@ Upgrades are shown in an **Upgrades** panel as cards: name, level, current → n
 ## 5. Prestige: Retiring (Layer 1)
 
 ### 5.1 Retire
-- Voluntary. The player can **Retire** once they've earned **≥ 10,000 coins in the current run** (lifetime coins earned this run, not current balance).
-- **Golden Spuds gained:** `GS = floor( sqrt(runCoinsEarned / 1000) × gsMultiplier )`
-  - 10K → 3 · 100K → 10 · 1M → 31 · 100M → 316 · 1T → 31,622
-- The Retire button always shows a live preview: "**Retire now: +7 ✨ (next ✨ at 64.0K coins)**".
+- Voluntary. The player can **Retire** once they've earned **≥ `retireThreshold` coins in the current run** (base **25,000**, v0.8: was 10K; lifetime coins earned this run, not current balance) **and** the retire would grant **≥ 1 ✨**.
+- **Golden Spuds are based on all-time coins** (v0.8, replaces the per-run formula):
+  - `L_before` = all coins ever earned in **previous** runs; `L_after` = `L_before + runCoinsEarned`.
+  - `rawGain = ( sqrt(L_after / 1000) − sqrt(L_before / 1000) ) × gsGainMult + gsFraction`
+  - `GS gained = floor(rawGain)`; `gsFraction = rawGain − floor(rawGain)` is saved and carries over, so nothing is lost to rounding.
+  - The first run works out the same as before: 25K → 5 · 100K → 10 · 1M → 31.
+  - **Why:** with a per-run formula, a tiny 30-second run straight after a big one gave the best ✨/minute, so "retire constantly" was optimal and tedious. With all-time coins, a run only pays well once it earns a meaningful amount **compared with everything you've earned before**. Each run naturally gets bigger and longer, and the best moment to retire is when your income stops growing quickly (around the time you've bought most upgrades). That's a real decision, not a reflex.
+- The Retire button always shows a live preview: "**Retire now: +7 ✨ (next ✨ at 1.23M coins)**". The "next ✨" figure is the run-coin total at which the floor ticks up.
+- **Run ceiling:** every run upgrade has a max level (v1.2: see the §4.4 table; maxing everything costs ≈ 190K). Income within a run therefore levels off, and that's when retiring becomes clearly worthwhile. The Skill Tree raises the ceiling for the next run.
 - **Resets:** potatoes, coins, run upgrades, **🪙 coin-priced skill nodes**, field (regenerated with a new seed), sprinklers, farmhands, trinkets, Almanac.
 - **Keeps:** Golden Spuds, Skill Tree, lifetime stats, settings, unlocked varieties (the knowledge stays; the seeds don't).
 - **Flavour:** a short "Retirement party" screen with run stats (time, potatoes harvested, coins earned, best potatoes/sec), a confetti shower of potatoes, then the Skill Tree opens, then "Start new farm".
+
+### 5.1a Retire flow, step by step (v0.5)
+1. **Retire button** (top bar): always visible. Below the retire threshold it's disabled, and its tooltip shows the progress ("4.2K / 25.0K coins earned this run"). Above the threshold but with a gain of 0 ✨, the tooltip says "Earn X more coins this run for your first ✨". Once available it's highlighted and shows "Retire +N ✨". A gentle pulse plays the first time it becomes available.
+2. **Confirm dialog:** "Retire and start a new farm?" It lists what you **gain** (+N ✨) and what **resets** (coins, potatoes, upgrades, field, coin-priced 🪙 nodes) vs what **you keep** (✨, Skill Tree). Buttons: `Retire` / `Keep farming`. Includes a "Don't ask again" checkbox, saved in settings.
+3. **Retirement party screen:** run stats (run #, time, potatoes harvested, coins earned, best coins/sec, run seed) and a potato-confetti burst (skipped with reduce-motion). Button: `Spend Golden Spuds →`.
+4. **Skill Tree, full screen,** in "between runs" mode. The header shows ✨ to spend, and a big `Start New Farm` button is always visible.
+5. **New run:** generate a new run seed and a fresh field, then apply start-of-run effects:
+   - Nest Egg: starting coins
+   - Pocket Sprinkler: a free sprinkler, placed on a random plot near the centre
+   - Muscle Memory: tool levels are set to `max(0, keptLevel)`
+   - a starting potato bonus, if one exists
+6. **Saving:** save immediately after the GS are granted (before the party screen) and again on Start New Farm. If the game is closed between those two points, reloading lands on the between-runs Skill Tree, not halfway through the old run.
+7. **Stats:** `retirements` +1 and lifetime totals updated. The run counter "Farm #N" shows in the Stats tab.
 
 ### 5.2 Prestige layers (the "door to interesting things")
 Each layer resets the one below it and introduces a **new rule**, not only a new multiplier.
@@ -197,7 +228,12 @@ Layers 2 and 3 are **designed at outline level only** and get detailed after we 
 ### 6.1 Structure
 - A **radial tree**. The centre node is *"The First Spud"* (free and owned from the start). **Rings** expand outward, and each ring is a step up in absurdity.
 - Each ring has its own colour theme: earthy brown/green → lab green/white → toxic glow → cosmic purple/starfield → eldritch gold.
-- A node is buyable when **at least one connected inner node is owned** (path-based) and the player can afford it. Unreachable nodes beyond the frontier appear as silhouettes, with "???" until they're adjacent to an owned node. This curiosity is a core motivator.
+- A node is buyable when **at least one connected inner node is owned** (path-based) and the player can afford it.
+- **Visibility (v0.4).** The tree is browsable **from the very first minute**, before the first Retire:
+  - **Revealed rings** (Ring 0 from the start; each later ring once the capstone before it is owned) show every node's name, flavor, effect and cost, even nodes the path rule doesn't let you buy yet. Players like to plan. Nodes off the path are drawn dimmed, with a lock icon.
+  - **Unrevealed rings** appear as a dim band: the ring name shows as "???", and the nodes show as silhouettes with no text. Hovering one says "Own *<capstone name>* to reveal."
+  - Rings beyond Ring 2 aren't drawn until the content exists.
+- **Before the first Retire:** buying works (path + cost), but the player has 0 ✨. The Skills tab shows a banner: "Earn ✨ Golden Spuds by Retiring (unlocks at 10K coins earned this run)", with a progress bar towards 10K. The debug panel can add GS for testing.
 - Nodes can have multiple levels (e.g. 0/5). Cost scales per level.
 - The view is pannable and zoomable (mouse drag and wheel; touch pinch). Hovering or tapping a node shows a tooltip with name, flavour text, effect, cost and level.
 - **Coin-priced nodes** (marked 🪙; user decision, v0.3): a few nodes cost **coins** rather than Golden Spuds, and their effect **lasts only for the current run**. They reset on Retire and have to be bought again next run. They give a mid-run power spike and a reason to come back to the tree during a run. Rules:
@@ -225,52 +261,73 @@ type Effect =
 ```
 All gameplay numbers come from a **stat system** (§12.3), so most nodes are pure data.
 
-### 6.3 Ring 0: Down to Earth (cost 1–10 ✨)
-Sensible farm improvements and quality of life. Buying most of Ring 0 should take about 3–6 runs.
+### 6.3 Node data: Rings 0–2 (v0.4, authoritative)
+Edges are listed **outward**, from the inner node to the outer one, and are undirected for the path rule. The coder chooses positions: lay each branch out in its own angular sector, put normal nodes inside their ring's band, and put capstones near the outer edge of the ring.
 
-| Node | Lv | Effect | Cost (base, growth) |
+**Ring gates and branch sectors (v0.6).** Each ring's branches start from **different points of the ring inside it**, so the tree fills the whole circle and no edges cross. A ring's capstone acts as a **gate**, not as a graph bottleneck: **nodes in an unrevealed ring can't be bought, even when they're path-adjacent to an owned node**. Buying Farmer's Pride reveals, and so unlocks, all of Ring 1, and every Ring 1 entry point becomes buyable at once. Likewise for Potato PhD and Ring 2. Branch sectors (0° = up, clockwise):
+| Branch | Ring 0 parent (angle) | Ring 1 nodes | Continues into Ring 2 |
 |---|---|---|---|
-| Green Thumb | 5 | Yield ×1.25 per level | 1, ×2 |
-| Good Dirt | 5 | Grow time ×0.9 per level | 1, ×2 |
-| Nest Egg | 3 | Start each run with 25 / 100 / 500 coins | 2, ×3 |
-| Teenager at the Stand | 1 | **Unlock Auto-Sell** (10%/s above reserve) | 3 |
-| Pocket Sprinkler | 1 | Start each run with 1 free sprinkler | 2 |
-| Muscle Memory | 3 | Keep Watering Can / Seed Bag / Hoe at level 1 / 2 / 3 after retiring | 4, ×3 |
-| Night Shift | 3 | **Offline progress**: 25% / 50% / 75% efficiency, cap 8 h | 3, ×2 |
-| Bulk Discount | 1 | "Buy Max" button on upgrades | 2 |
-| Haggler | 5 | Sell price ×1.2 per level | 2, ×2 |
-| Almanac Reader | 1 | **Unlock Almanacs** (run modifiers, §8.2) | 8 |
-| Ring 0 capstone: **Farmer's Pride** | 1 | Golden Spud gain ×1.5; reveals Ring 1 | 10 |
+| **Automation** | Pocket Sprinkler (~0°) | farmhand_union → sprinkler_mk2 → greenhouse, morning_dew | greenhouse → potato_battery → clone_vat, fry_pipeline → 🪙 lobbyist |
+| **Varieties** | Farmer's Pride (~135°) | seed_catalogue → deep_roots → 🪙 county_fair; crop_rotation → **potato_phd** | potato_phd → glow_spuds → spud_steroids, sentient_spuds → **eyes_have_it** |
+| **Land** | Almanac Reader (~270°) | bigger_barn → compost_heap, trinket_pockets | compost_heap → mole_diplomacy → tuber_tunnels | Costs are `base × growth^level`. Effects listed in the table apply **per level**. Effects whose system doesn't exist yet are **inert**: the data and stat hooks exist, and the tooltip shows "*(coming in a later update)*".
 
-### 6.4 Ring 1: Agricultural Science (cost 10–150 ✨)
-Real-ish farming, pushed a bit too far.
+#### Ring 0: Down to Earth (cost 1–10 ✨). Visible from the start.
+| id | Name | Lv | Cost | Effect | → Connects outward to | Flavor |
+|---|---|---|---|---|---|---|
+| `first_spud` | The First Spud | 1 | free, owned | — | green_thumb, good_dirt, haggler, nest_egg, firm_grip | It all started with one potato. It always does. |
+| `green_thumb` | Green Thumb | 5 | 1 ×2 | Yield ×1.25 | pocket_sprinkler | Your thumb is, medically speaking, quite green. |
+| `good_dirt` | Good Dirt | 5 | 1 ×2 | Grow time ×0.9 | night_shift, muscle_memory | It's not just dirt. It's good dirt. |
+| `haggler` | Haggler | 5 | 2 ×2 | Sell price ×1.2 | teenager_stand, bulk_discount | "Two coins? For THIS potato? Look at it." |
+| `nest_egg` | Nest Egg | 3 | 2 ×3 | Start each run with 25 / 100 / 500 coins | almanac_reader | Grandma slipped some coins in your overalls. |
+| `pocket_sprinkler` | Pocket Sprinkler | 1 | 2 | Start each run with 1 free sprinkler | farmhand_union | Fits in a pocket. Somehow. |
+| `night_shift` | Night Shift | 3 | 3 ×2 | Offline progress 25 / 50 / 75%, cap 8 h | — | The potatoes grow while you sleep. Creepy, but profitable. |
+| `muscle_memory` | Muscle Memory | 3 | 4 ×3 | Keep Watering Can / Seed Bag / Hoe at level 1 / 2 / 3 after retiring | farmers_pride | Your hands remember the hoe. |
+| `teenager_stand` | Teenager at the Stand | 1 | 3 | Unlock Auto-Sell (10%/s above reserve) | farmers_pride | Paid in potatoes. Mostly on their phone. |
+| `bulk_discount` | Bulk Discount | 1 | 2 | "Buy Max" button | — | Buy one, buy another one. |
+| `firm_grip` | Firm Grip | 3 | 2 ×2 (2 / 4 / 8) | **Unlock hold-to-farm** (§3.4): the brush repeats while held, every 1000 / 500 / 250 ms (`holdRepeatMs` set by level: 1000 → 500 → 250) | — | You've stopped letting go of the hoe. Doctors are concerned. |
+| `almanac_reader` | Almanac Reader | 1 | 8 | Unlock Almanacs | bigger_barn | The almanac says it will be a year. |
+| `farmers_pride` | **Farmer's Pride** (capstone) | 1 | 10 | GS gain ×1.5 · **reveals Ring 1** | seed_catalogue | You stand a little taller. Your potatoes notice. |
 
-| Node | Effect |
-|---|---|
-| **Seed Catalogue** | Unlocks **Varieties** (§7) and the seed selector in the tool bar |
-| Crop Rotation | A plot gets +50% yield if planted with a different variety than its last crop |
-| Union of Farmhands | Farmhands act 2× faster |
-| Sprinkler Mk II | Sprinkler radius 2 (5×5) |
-| Compost Heap | 10% / 20% / 30% chance a harvested plot instantly replants itself for free |
-| Bigger Barn | Field Size max +3 (to 15×15) |
-| Greenhouse | Immune to negative weather events |
-| Trinket Pockets | +1 trinket slot (§8.3) |
-| 🪙 County Fair Blue Ribbon | Costs **250K coins**. Sell price ×2 **for this run** |
-| Ring 1 capstone: **Potato PhD** | GS gain ×2; reveals Ring 2 |
+#### Ring 1: Agricultural Science (cost 12–150 ✨). Three branches: Varieties, Automation, Land.
+| id | Name | Lv | Cost | Effect | → Connects outward to | Flavor |
+|---|---|---|---|---|---|---|
+| `seed_catalogue` | Seed Catalogue | 1 | 12 | Unlock Varieties (§7) and the seed selector | crop_rotation, deep_roots | Forty pages of potatoes. You've read it eleven times. |
+| `deep_roots` | Deep Roots | 5 | 15 ×1.8 | Yield ×1.4 | county_fair | The roots go down. Way down. Something down there says hi. |
+| `county_fair` | 🪙 County Fair Blue Ribbon | 1 | **250K coins** (run-only leaf) | Sell price ×2 this run | — | First prize in the Potato Division. You were the only entrant. |
+| `crop_rotation` | Crop Rotation | 1 | 30 | A plot planted with a different variety than its last crop gets +50% yield (`cropRotationBonus` +0.5) | potato_phd | The soil gets bored too. |
+| `farmhand_union` | Union of Farmhands | 1 | 15 | Farmhand interval ×0.5 | sprinkler_mk2, morning_dew | Better pay, better hours, faster hoeing. |
+| `morning_dew` | Morning Dew | 3 | 15 ×2 | Dry growth multiplier +0.15 (0.25 → 0.70) | — | Free water, delivered daily by the sky. |
+| `sprinkler_mk2` | Sprinkler Mk II | 1 | 35 | Sprinkler radius +1 (5×5) | greenhouse | Now with 178% more spray. |
+| `greenhouse` | Greenhouse | 1 | 60 | Immune to negative weather events | potato_battery | Weather is something that happens to other farmers. |
+| `bigger_barn` | Bigger Barn | 1 | 20 | Field Size max +3 (to 15×15). The Field Size upgrade gains 3 more levels on the same cost curve | compost_heap, trinket_pockets | You bought the neighbour's field. The neighbour is unclear on how. |
+| `compost_heap` | Compost Heap | 3 | 20 ×2 | 10% chance that a harvested plot replants itself for free, same variety, watered state kept (`compostChance` +0.1) | mole_diplomacy | Yesterday's peels, tomorrow's potatoes. |
+| `trinket_pockets` | Trinket Pockets | 2 | 40 ×2 | Trinket slots +1 | — | Overalls with more pockets than seems legal. |
+| `potato_phd` | **Potato PhD** (capstone) | 1 | 150 | GS gain ×2 · **reveals Ring 2** | glow_spuds | Your thesis: "Potatoes: A Lot of Them." |
 
-### 6.5 Ring 2: Questionable Science (cost 150–10K ✨)
-This is where it stops being reasonable.
+#### Ring 2: Questionable Science (cost 200–10K ✨)
+| id | Name | Lv | Cost | Effect | → Connects outward to | Flavor |
+|---|---|---|---|---|---|---|
+| `glow_spuds` | Glow-Spuds | 1 | 200 | Unlock the Radioactive variety (mutates neighbouring crops on harvest) | spud_steroids, sentient_spuds | Perfectly safe. Please stop asking why they hum. |
+| `spud_steroids` | Very Enthusiastic Fertilizer | 5 | 200 ×2.2 | Yield ×2 | — | It's not steroids. It's enthusiasm. |
+| `sentient_spuds` | Sentient Spuds | 3 | 350 ×2 | Each Ready plot has a 5% chance each second to harvest itself into inventory and replant the same variety for free (`sentientChance` +0.05) | eyes_have_it | They've learned to plant themselves. They have not learned to stop. |
+| `potato_battery` | Potato Battery | 1 | 250 | Farmhands +1% speed per 1,000 stored potatoes (all varieties), capped at +200% | clone_vat, fry_pipeline | A potato powers a clock. A million potatoes power a farmhand. |
+| `clone_vat` | Clone Vat | 3 | 400 ×2.5 | Every 10 s, adds 1% of stored potatoes, per variety (`cloneRate` +0.01) | — | Every potato is unique. Except these ones. |
+| `fry_pipeline` | Fry Pipeline | 1 | 800 | Auto-Sell sends potatoes through a fryer queue first: ×3 value. Queue throughput gets detailed in M5 | potato_lobbyist | Why sell a potato when you can sell a fry? |
+| `potato_lobbyist` | 🪙 Potato Lobbyist | 1 | **1B coins** (run-only leaf) | Sell price ×5 this run | — | Big Potato has entered the chat. It's you. You are Big Potato. |
+| `mole_diplomacy` | Mole Diplomacy | 1 | 600 | No new rocks generate (`rockChance` ×0) | tuber_tunnels | The moles agree to move the rocks in exchange for "tunnel rights". |
+| `tuber_tunnels` | Tuber Tunnels | 1 | 1,500 | Unlock the underground second field (toggle view) | — | The moles left a whole second farm down there. |
+| `eyes_have_it` | **The Eyes Have It** (capstone) | 1 | 10,000 | Unlock Reincarnation (Layer 2) · **reveals Ring 3** | — *(Ring 3 in a later version)* | Every potato has eyes. Lately they've been watching you. |
 
-| Node | Effect |
-|---|---|
-| Glow-Spuds | Unlocks the **Radioactive** variety: when harvested, it mutates neighbouring crops into random varieties |
-| Potato Battery | Every 1,000 potatoes in storage gives farmhands +1% speed. A new seed-vs-sell tension: hoarding powers automation |
-| Clone Vat | A building on the field: duplicates 1% of stored potatoes every 10 s |
-| Sentient Spuds | Ready potatoes have a chance to **harvest and replant themselves** |
-| Fry Pipeline | Auto-Sell turns potatoes into fries first: ×3 value, but goes through a visible processing queue |
-| Tuber Tunnels | Unlocks an **underground layer**: a second field beneath the first (toggle view) |
-| 🪙 Potato Lobbyist | Costs **1B coins**. The market price of potatoes is now set by you: ×5 sell price **for this run** |
-| Ring 2 capstone: **The Eyes Have It** | Unlocks **Reincarnation** (Layer 2) |
+**New ids:** features `cropRotation`, `weatherImmunity`, `radioactive`, `potatoBattery`, `fryPipeline`, `tuberTunnels`, `reincarnation` (`varieties` already exists); stats `cropRotationBonus`, `compostChance`, `sentientChance`, `cloneRate`. Constants for `balance.ts`: `batteryPer1000 = 0.01`, `batteryCap = 2.0`, `cloneIntervalSec = 10`, `fryValueMult = 3`.
+
+**Active now vs inert:**
+- Working as soon as they're bought: Green Thumb, Good Dirt, Haggler, Deep Roots, Morning Dew, Very Enthusiastic Fertilizer, Mole Diplomacy, Bigger Barn, Bulk Discount.
+- Inert until their system ships:
+  - Retire (M3): the GS multipliers' payoff, Nest Egg, Muscle Memory
+  - M2: Pocket Sprinkler, Union of Farmhands, Sprinkler Mk II, Auto-Sell
+  - M3: Night Shift
+  - M4: Varieties, Crop Rotation, Almanacs, Trinkets, Greenhouse
+  - M5: the remaining Ring 2 systems
 
 ### 6.6 Ring 3: Cosmic (Potato Eyes; outline only)
 Lunar Farm (second field, low gravity: potatoes float off unless harvested quickly) · Satellite Irrigation (waters every field at once) · Gravitational Tuber (sales pull in bonus coins proportional to field mass) · Time-Spud (instantly collect the next 60 s of production; cooldown) · Spud Comet (random event: a comet of free potatoes) · Capstone **Event Horizon Hash Browns** → The Big Mash.
@@ -344,9 +401,9 @@ One event every ~2–4 min, announced with a small banner:
 - **Mobile/narrow screens:** the side panel becomes a bottom sheet with tabs; the field takes the top area.
 - **Skills tab:** opens the Skill Tree **full screen** (pan and zoom) with a close button.
 - **Stats tab:** this run and lifetime (potatoes harvested, coins earned, retirements, time played, best rates).
-- **Settings:** number format, autosave interval, export/import save (text string), hard reset (double confirm), reduce motion.
+- **Settings:** number format, autosave interval, export/import save (text string), hard reset (double confirm), reduce motion, sound effects volume and mute (§11).
 - **Toasts** in a corner for unlocks, events and Grandma.
-- **"Next goal" hint** under the top bar, e.g. "Next: Field Size II (25 🪙)", to help new players in the first minutes.
+- **No "next goal" / recommended-upgrade hints** (removed in v0.7 by user decision). Don't add UI that suggests what to buy.
 
 ---
 
@@ -360,7 +417,15 @@ One event every ~2–4 min, announced with a small banner:
 - Respect **reduce-motion** (OS setting and in-game toggle).
 
 ## 11. Sound
-- **None at launch.** However, the core sim must emit **game events** on an event bus (`plant`, `water`, `harvest`, `sell`, `buy`, `unlock`, `retire`, `event_start`), so sound effects and music can be added later without touching game logic.
+- The core sim emits **game events** on an event bus (`plant`, `water`, `harvest`, `sell`, `buy`, `unlock`, `retire`, `event_start`). Audio only listens to these events and never touches game logic.
+- **Farm action click (v1.1, user-supplied asset `Assets/click.mp3`).** Plays whenever the **player** performs an action on the farm: plant, water, harvest, rock hit or clear, and placing or moving a sprinkler.
+  - **Once per application, not once per plot.** A brush that harvests 25 plots plays **one** click. Each hold-to-farm repeat that does something plays one click. An application that changes nothing (e.g. holding over growing crops) is **silent**.
+  - **Throttle:** at most one click every ~60 ms. Add a slight random pitch variation of ±5% so repeats don't sound robotic.
+  - **Not** for farmhands, sprinklers watering, auto-sell or offline/catch-up simulation. Only direct player actions click, otherwise automation would turn into constant noise.
+  - **Playback:** use the Web Audio API with the clip decoded once into a buffer, for low latency and overlapping playback. It works the same on web and Electron. Browsers block audio until the first user gesture; the first farm click counts as that gesture, so it should play from the very first action.
+  - The asset is loaded through the build (e.g. imported so Vite bundles it), so the web build, the desktop build and offline play all work. Keep the source file at `Assets/click.mp3` as supplied, or copy it into the project's asset folder; that's the coder's call.
+- **Settings:** a **Sound effects** volume slider (0–100%, default 70%) plus a mute toggle, saved in settings. The hotkey `M` toggles mute.
+- More sounds (sell, buy, retire, music) can follow the same pattern later.
 
 ---
 
@@ -391,7 +456,8 @@ The player must be able to close the game at any moment, on web or desktop, mid-
 - **Everything is saved:** the whole `GameState`, including every plot's progress and watered flag, rock HP, sprinkler positions, inventories (with fractional remainders), current upgrades, 🪙 nodes bought this run, the active tool and seed, Seed Reserve, RNG state, and stats. UI-only state (open panel, camera) is optional.
 - **When it saves:** autosave **every 10 s**, plus immediately on: Retire, any purchase, `visibilitychange` → hidden, and `pagehide` (web). On desktop it also saves on Electron's window `close` / `before-quit`, and the window may only close **after** the save has completed.
 - **On launch:** load the save automatically and drop the player straight back into the farm. No "Continue?" prompt. A new game starts only when there's no save.
-- **Time while away:** without the *Night Shift* node, the farm is **frozen while closed**. Nothing grows and nothing is lost, so it resumes exactly as it was. With Night Shift, apply offline progress at its efficiency, then show a "While you were away…" summary.
+- **Open but hidden** (background tab, minimised window): the game is still **running** and time passes at full speed. When the page becomes visible again, the sim catches up on the **full real elapsed time** with a chunked fast-forward, even if the browser throttled timers. Don't cap catch-up at 5 s. Very long gaps can use the same fast-forward path as offline progress, at 100% efficiency. The hidden-tab autosave still runs.
+- **Time while closed:** without the *Night Shift* node, the farm is **frozen while closed**. Nothing grows and nothing is lost, so it resumes exactly as it was. With Night Shift, apply offline progress at its efficiency, then show a "While you were away…" summary.
 - **Safety:** write saves atomically (keep the previous save as a backup slot; if the main save fails to parse, load the backup and show a toast). Export/import is a manual extra backup.
 - **Test:** a unit test round-trips a mid-run state through save → load and asserts deep equality.
 
@@ -400,7 +466,11 @@ Every gameplay number is a **stat** computed as `base` → apply all `add` effec
 `fieldSize, fieldSizeMax, plantBrush, waterBrush, harvestBrush, yieldPerHarvest, yieldMult, growTime, dryGrowthMultiplier, sellPriceMult, seedPotatoCost, sprinklerCount, sprinklerRadius, farmhandCount, farmhandInterval, autoSellRate, offlineEfficiency, offlineCapHours, gsGainMult, startingCoins, startingPotatoes, trinketSlots, rockChance, fertileChance`.
 
 ### 12.4 Developer tools (needed for balancing)
-A debug panel (dev builds only, toggled with a hotkey): add coins/potatoes/GS, set game speed ×1/×10/×100, skip N minutes, unlock all nodes, reset, and show the RNG seed. A **headless balance script** that simulates an "optimal-ish" bot through the first run and prints the time to first Retire would be very valuable, but it's nice-to-have.
+A debug panel (dev builds only, toggled with a hotkey): add coins/potatoes/GS, set game speed ×1/×10/×100, skip N minutes, unlock all nodes, reset, and show the RNG seed. **Headless balance bot** (`npm run balance`, M2) drives the pure core with no rendering:
+- **Player model:** a human-ish player using the Auto tool. **Without Firm Grip: 3 applications per second** (clicking/dragging). **With Firm Grip: 1 / 2 / 4 applications per second** by level, or 3/s if that's higher, since a player can always out-click a slow hold. Each application is centred where it covers the most work. Between runs, the bot should consider Firm Grip like any other active node. It moves the cursor to a new spot at most once per second, because humans don't teleport. It sells everything above the Seed Reserve, buys the **cheapest affordable upgrade** with a simple value heuristic (the coder may refine it), and places sprinklers greedily to cover the most plots.
+- **Inputs:** a configurable number of runs; in each run it retires at the moment its GS/minute is highest. Skill Tree buying between runs is greedy: the cheapest active node first.
+- **Output:** a table across **10 seeds** (median, min, max) with the time to: first upgrade, Field 5×5, first Sprinkler, first Farmhand, 10K run coins (Retire available), and the moment it actually retires (with GS earned). Also the same for runs 2–3.
+- Output goes to the console and to `balance-report.md`, so the designer can read it.
 
 ---
 
@@ -410,8 +480,8 @@ A debug panel (dev builds only, toggled with a hotkey): add coins/potatoes/GS, s
 |---|---|---|---|
 | **M0** | Scaffold | Vite + TS + Pixi + Preact + Vitest; Electron wrapper that loads the build; README with run/build commands for web and desktop | `npm run dev` shows a page; `npm run build` makes a static site; the desktop app opens it |
 | **M1** | Core loop | Field (3×3 → 12×12), plot states, Auto + explicit tools, drag-paint, brushes, growth/watering, harvest juice, Market (sell, buy seeds, reserve), all §4.4 upgrades **except** Sprinklers/Farmhands, Rocks + Fertile terrain, number formatting, save/load/autosave with exact resume (§12.5), stat system, debug panel, Grandma | A new player can play 15 minutes of pure manual farming, and it feels good. Closing and reopening the game (web tab and desktop window) resumes the exact state |
-| **M2** | Automation | Sprinklers (placement), Farmhands, rate displays, "next goal" hint, Stats tab | A full field runs mostly hands-off |
-| **M3** | Prestige 1 | Retire flow, Golden Spuds, Skill Tree UI (radial, pan/zoom, fog of war), all of Ring 0, offline progress, Auto-Sell | Playtest: first Retire at ~15–25 min; the second run feels noticeably faster |
+| **M2** | Automation **+ Retire** (v0.5: user moved Retire forward) | **First:** the Retire flow (§5.1, §5.1a) with Golden Spud gain and the Retire-dependent Ring 0 effects (Nest Egg, Muscle Memory, Pocket Sprinkler). **Then:** Sprinklers (placement), Farmhands, Auto-Sell, rate displays, Stats tab. **Then:** the headless balance bot (§12.4) | The player can Retire, spend ✨, and start a faster new run. A full field runs mostly hands-off. The bot reports the §13 pacing numbers |
+| **M3** | Prestige 1 polish | Offline progress (Night Shift + "While you were away" summary), Skill Tree polish, first balance pass using the bot's data | Playtest: first Retire at ~15–25 min; the second run feels noticeably faster |
 | **M4** | Roguelite layer | Ring 1, varieties, Almanacs, random events, trinkets, coin-priced nodes | Each run feels different |
 | **M5** | Questionable | Ring 2, Tuber Tunnels (second field), Layer 2 design pass | — |
 | **M6+** | Cosmic and beyond | Layers 2–3, Rings 3–4, the Spudularity, desktop packaging polish (icons, installers), optional Steam prep | — |
@@ -420,6 +490,7 @@ A debug panel (dev builds only, toggled with a hotkey): add coins/potatoes/GS, s
 - First upgrade affordable within **~30 s**.
 - Field Size 5×5 within **~5 min**.
 - First Retire available at **~15 min**, and worth taking at **~20–30 min**.
+- **Bot-equivalent targets** (v0.8): the bot plays perfectly, so its times should be about **0.7×** the human targets: Field 5×5 ~3.5 min, Retire available ~10 min, Scenario A (peak ✨/min) retire in run 1 at **~15–25 min**. **No micro-runs:** a Scenario A run should never retire before ~5 min, and every run should earn more ✨ than the one before it.
 - Runs 2–5 should each be noticeably faster to the same point. Ring 0 mostly complete after **~2–3 h** total.
 
 ---
@@ -433,6 +504,15 @@ A debug panel (dev builds only, toggled with a hotkey): add coins/potatoes/GS, s
 ---
 
 ## 15. Changelog
+- **1.2 (2026-11-28):** Second balance pass. Run 1 never peaked because maxing every upgrade cost ~7e8 coins. All upgrade curves are flattened and capped so maxing everything costs ≈ 190K (§4.4 table, with totals). Market Stall: 10 levels at ×1.2. Fertilizer and Tilled Soil: 10 levels. Sprinklers and Farmhands: 8 levels. Field Size: base 40, growth ×2.2. Brushes: growth ×3.5.
+- **1.1 (2026-11-28):** User-supplied sound `Assets/click.mp3` plays on every player farm action: once per application, silent when nothing changes, throttled with pitch variation, never for automation (§11). Added volume/mute settings.
+- **1.0 (2026-11-28):** User decision: hold-to-farm is no longer free. It's unlocked by a new Ring 0 node, **Firm Grip** (3 levels, 2/4/8 ✨, repeat every 1000/500/250 ms), connected directly from The First Spud so it can be bought after the first Retire. Without it, farming is click/drag with one application per plot per press. Auto's per-plot action choice stays in the base game. The bot model was updated to match.
+- **0.9 (2026-11-28):** User request: **hold to farm** (§3.4). Holding the pointer repeats the brush every 250 ms, still or moving. Auto now picks each plot's own action, so the old "locked at pointer-down" rule is gone. Harvest floaters merge. The bot's player model should switch to 4 Auto applications/s.
+- **0.8 (2026-11-28):** First balance pass, from the bot report (run 1 in Scenario A never peaked in 180 min; run 2 degenerated into 30-second micro-runs). Changes: ✨ are now based on all-time coins (delta formula with a carried fraction, §5.1); retire threshold 10K → 25K and requires ≥ 1 ✨; Market Stall capped at 20 levels with ×2.3 cost growth; added bot-equivalent pacing targets (§13).
+- **0.7 (2026-11-28):** User decision: removed the "next goal" / recommended-upgrade hint (§9, pillar 4, M2). The player makes their own choices.
+- **0.6 (2026-11-28):** Skill Tree graph restructured to fix the lopsided wedge (§6.3, 'Ring gates and branch sectors'). Ring 1 branches now start from Pocket Sprinkler / Farmer's Pride / Almanac Reader, and Ring 2 branches continue from their Ring 1 parents. New rule: nodes in an unrevealed ring can't be bought; capstones act as gates. Edge changes: pocket_sprinkler→farmhand_union, almanac_reader→bigger_barn, farmers_pride→seed_catalogue only, greenhouse→potato_battery, compost_heap→mole_diplomacy, potato_phd→glow_spuds only. Removed: greenhouse/compost→potato_phd and clone_vat/tuber_tunnels→eyes_have_it.
+- **0.5 (2026-11-28):** The user asked for Retire now. It moves from M3 into M2 and gets built first. Added §5.1a (step-by-step Retire flow). M2 now also includes Auto-Sell and the balance bot. Specced the bot in §12.4. M3 is now offline progress, polish and the first balance pass.
+- **0.4 (2026-11-28):** Skill Tree detailed for Rings 0–2 (§6.3): ids, edges, levels, costs, effects, flavor, 🪙 leaves, and which nodes are active now vs inert. The old §6.3–6.5 summary tables were replaced. New visibility rules: the tree is browsable before the first Retire, and revealed rings show full info (§6.1). Rulings on the coder's handoff calls: floaters ≤ ~700 ms and scale with zoom, 96 px tile cap (§3.4); Seed Reserve per variety; a hidden-but-open game keeps running with full catch-up (§12.5). Added two Ring 1 nodes (Deep Roots, Morning Dew) and two Ring 2 nodes (Very Enthusiastic Fertilizer, Mole Diplomacy).
 - **0.3 (2026-11-28):** User decisions: 🪙 coin-priced skill nodes last only for the current run, reset on Retire, and are always leaf nodes (§6.1, §5.1); Blue Ribbon cost lowered to 250K because it's bought again every run. New requirement §12.5: exact resume after closing (autosave every 10 s, plus on hide/close/purchase; desktop waits for the save before closing; backup slot; frozen time without Night Shift). *Spudlike* confirmed as the working title.
 - **0.2 (2026-11-28):** Clarifications from the coder's M1 questions: fractional yields kept internally (§3.3); rocks are cleared by the Harvest action and the 3-hit/1-hit rule depends on Hoe level (§3.2a); field growth keeps existing plots (§3.2b); Sell 1/10 ignore the Seed Reserve (§4.3); hotkeys fixed (§3.4). Tech notes: electron-builder deferred to M6; `Num`/break_infinity is used only for currencies and costs, while timers and progress are plain numbers.
 - **0.1 (2026-11-28):** First draft. Decisions from the user: voluntary prestige with no end state; Skill Tree persists while tools reset; tiles are clicked directly; 2D; basic art; no sound at first.

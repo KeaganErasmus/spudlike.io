@@ -6,6 +6,13 @@ import { num } from './num';
 export function debugAddCoins(g: Game, n: number): void {
   g.state.coins = g.state.coins.add(num(n));
 }
+/** Earn coins as if from sales (counts toward run coins earned, so Retire can be tested). */
+export function debugEarnCoins(g: Game, n: number): void {
+  const c = num(n);
+  g.state.coins = g.state.coins.add(c);
+  g.state.run.coinsEarned = g.state.run.coinsEarned.add(c);
+  g.state.lifetime.coinsEarned = g.state.lifetime.coinsEarned.add(c);
+}
 export function debugAddPotatoes(g: Game, n: number): void {
   const v = g.state.selectedVariety ?? DEFAULT_VARIETY;
   g.state.potatoes[v] = g.state.potatoes[v].add(num(n));

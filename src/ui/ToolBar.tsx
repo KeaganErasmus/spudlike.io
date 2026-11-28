@@ -4,6 +4,8 @@ import { VARIETIES, type VarietyId } from '../data/varieties';
 import { selectTool, selectVariety } from '../core/actions';
 import type { Tool } from '../core/types';
 import { fmt, useGame } from './hooks';
+import { placingSprinkler } from '../game/uiState';
+import { sprinklersInHand } from '../core/automation';
 
 const TOOLS: Array<{ id: Tool; label: string; icon: string; key: string }> = [
   { id: 'auto', label: 'Auto', icon: '✋', key: 'Q' },
@@ -21,8 +23,11 @@ export function ToolBar() {
         {TOOLS.map((t) => (
           <button
             key={t.id}
-            class={`tool ${s.tool === t.id ? 'active' : ''}`}
-            onClick={() => driver.dispatch((g) => selectTool(g, t.id))}
+            class={`tool ${s.tool === t.id && !placingSprinkler.value ? 'active' : ''}`}
+            onClick={() => {
+              placingSprinkler.value = false;
+              driver.dispatch((g) => selectTool(g, t.id));
+            }}
             title={`${t.label} (${t.key})`}
           >
             <span class="tool-icon">{t.icon}</span>
@@ -30,6 +35,18 @@ export function ToolBar() {
             <kbd>{t.key}</kbd>
           </button>
         ))}
+        {g.stats.sprinklerCount > 0 && (
+          <button
+            class={`tool ${placingSprinkler.value ? 'active' : ''}`}
+            disabled={!placingSprinkler.value && sprinklersInHand(g) <= 0}
+            onClick={() => (placingSprinkler.value = !placingSprinkler.value)}
+            title="Place a sprinkler (4). Drag a placed sprinkler to move it."
+          >
+            <span class="tool-icon">⛲</span>
+            <span class="tool-label">Sprinkler ×{sprinklersInHand(g)}</span>
+            <kbd>4</kbd>
+          </button>
+        )}
       </div>
       <label class="seed-select">
         <span>Seed:</span>

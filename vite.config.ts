@@ -17,7 +17,13 @@ export default defineConfig({
   // Relative base so the built site works from file:// inside Electron.
   base: './',
   plugins: [preact(), cspPlugin()],
-  server: { port: 5173, strictPort: true },
+  server: {
+    port: 5173,
+    strictPort: true,
+    // The native file watcher missed edits on this drive, so the dev server served stale modules
+    // (a blank brown page). Polling is slightly heavier but always sees changes.
+    watch: { usePolling: true, interval: 200 },
+  },
   build: { outDir: 'dist', target: 'es2022', chunkSizeWarningLimit: 1500 },
   test: {
     include: ['tests/**/*.test.ts'],

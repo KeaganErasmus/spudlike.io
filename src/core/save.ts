@@ -1,5 +1,6 @@
 // Versioned saves (§12.2). Num values are stored as strings; migrations upgrade old saves step by step.
 import { VARIETY_IDS } from '../data/varieties';
+import { BALANCE } from '../data/balance';
 import { UPGRADE_IDS } from '../data/upgrades';
 import { emptyPotatoes, newGameState, SAVE_VERSION } from './game';
 import { numFromString, numToString, isNum } from './num';
@@ -38,7 +39,48 @@ function decode(v: Json): unknown {
  * migrations[n] upgrades a decoded save from version n to n+1.
  * Add one function per saveVersion bump; never edit old ones.
  */
-const migrations: Record<number, (s: Record<string, unknown>) => void> = {};
+const migrations: Record<number, (s: Record<string, unknown>) => void> = {
+  // v1 → v2: Skill Tree ownership (permanent) and 🪙 coin nodes (run-only).
+  1: (s) => {
+    s.skills = {};
+    const run = (s.run ?? {}) as Record<string, unknown>;
+    run.coinNodes = {};
+    s.run = run;
+  },
+  // v2 → v3: Seed Reserve becomes per variety (GDD v0.4 §4.3). The old single value applies to every variety.
+  2: (s) => {
+    const old = typeof s.seedReserve === 'number' ? s.seedReserve : 10;
+    s.seedReserve = Object.fromEntries(VARIETY_IDS.map((v) => [v, old]));
+  },
+  // v3 → v4: Retire (phase, last retirement), rates/best rates, farmhands, auto-sell, retire settings.
+  // Missing fields are filled by fillDefaults(); only structural changes go here.
+  3: (s) => {
+    s.phase = 'farming';
+    s.lastRetirement = null;
+    s.farmhands = [];
+  },
+  // v4 → v5 (GDD v0.8): ✨ from all-time coins. L_before is derived (lifetime coins − this run's coins),
+  // so existing lifetime totals carry over; only the fractional carry is new.
+  4: (s) => {
+    s.gsFraction = 0;
+  },
+  // v5 → v6 (GDD v1.2 balance pass #2): upgrade caps were lowered; clamp levels above the new max.
+  5: (s) => {
+    const ups = (s.upgrades ?? {}) as Record<string, number>;
+    const skills = (s.skills ?? {}) as Record<string, number>;
+    for (const [id, lvl] of Object.entries(ups)) {
+      const max = staticUpgradeMax(id, skills);
+      if (typeof lvl === 'number' && lvl > max) ups[id] = max;
+    }
+  },
+};
+
+/** Upgrade max level from the save alone (no stats yet): fixed caps, and Field Size from fieldSizeMax incl. Bigger Barn. */
+function staticUpgradeMax(id: string, skills: Record<string, number>): number {
+  if (id === 'fieldSize') return BALANCE.field.baseMaxSize - BALANCE.start.fieldSize + ((skills.bigger_barn ?? 0) > 0 ? 3 : 0);
+  const u = (BALANCE.upgrades as Record<string, { maxLevel?: number }>)[id];
+  return u?.maxLevel ?? Infinity;
+}
 
 export function serialize(state: GameState): string {
   return JSON.stringify(encode(state));
@@ -74,8 +116,10 @@ function fillDefaults(s: GameState): GameState {
   for (const v of VARIETY_IDS) if (!out.potatoes[v]) out.potatoes[v] = d.potatoes[v];
   out.upgrades = { ...d.upgrades, ...s.upgrades };
   for (const id of UPGRADE_IDS) if (typeof out.upgrades[id] !== 'number') out.upgrades[id] = 0;
+  out.seedReserve = { ...d.seedReserve, ...s.seedReserve };
   out.settings = { ...d.settings, ...s.settings };
   out.run = { ...d.run, ...s.run };
+  out.run.rates = { ...d.run.rates, ...(s.run?.rates ?? {}) };
   out.lifetime = { ...d.lifetime, ...s.lifetime };
   return out;
 }
