@@ -2,6 +2,8 @@
 
 A potato incremental roguelite. You grow potatoes and sell potatoes, and then it gets weird. The design lives in [GDD.md](GDD.md).
 
+**▶ Play online: https://keaganerasmus.github.io/spudlike.io/**
+
 ## Requirements
 
 Node 20+ (developed on Node 23).
@@ -24,6 +26,10 @@ npm install
 | Headless balance bot → `balance-report.md` (options: `--seeds 10 --runs 3 --maxMinutes 180 --fixedRetire 25`) | `npm run balance` |
 
 The web build is a plain static site. Host `dist/` anywhere, or open it from disk. Packaging installers (electron-builder) comes in M6.
+
+### Deploying to GitHub Pages
+
+Every push to `main` that changes more than Markdown files runs `.github/workflows/deploy-pages.yml`: tests, build, then deploy to Pages. It can also be started by hand from the Actions tab. One-time setup: repo **Settings → Pages → Source = "GitHub Actions"**. The workflow is written to stay free on a public repo: only `ubuntu-latest`, no schedules or PR runs, superseded runs are cancelled, 10-minute timeouts, and no Electron download.
 
 ## Dev tools
 
