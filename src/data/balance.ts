@@ -12,6 +12,15 @@ export const BALANCE = {
     fieldSize: 3,
   },
 
+  /** §3.6 (v1.7) first-time tutorial. Fixed numbers, independent of the tuning levers. */
+  tutorial: {
+    /** The tutorial crop's grow time (s), instead of the normal 12 s. */
+    tutorialGrowTime: 4,
+    startPotatoes: 1,
+    /** "Clear the Land" card: a fixed 1 🪙, not scaled by upgradeCostMultiplier and not a Field Size level. */
+    clearLandCost: 1,
+  },
+
   /** §3.4 / §6.3 v1.0 hold-to-farm repeat interval (ms) by Firm Grip level 1 / 2 / 3. No node = no repeat. */
   firmGripRepeatMs: [1000, 500, 250],
 

@@ -5,6 +5,7 @@ import { VARIETIES, type VarietyId } from '../data/varieties';
 import { brushRect, channelWaters, getPlot, isReady, key } from './field';
 import { refreshStats, type Game } from './game';
 import { num, numMax, type Num, ZERO } from './num';
+import { tickTutorial, tutorialAcceptsPlot } from './tutorial';
 import type { Action, Plot, Settings, UpgradeId } from './types';
 import { recordEarnings } from './rates';
 
@@ -161,7 +162,7 @@ export function applyAuto(g: Game, cx: number, cy: number, visited?: Set<string>
     for (let y = r.y0; y <= r.y1; y++) {
       for (let x = r.x0; x <= r.x1; x++) {
         const k = key(x, y);
-        if (planned.has(k) || visited?.has(k)) continue;
+        if (planned.has(k) || visited?.has(k) || !tutorialAcceptsPlot(g.state, x, y)) continue;
         if (autoActionFor(f.plots[k]) !== action) continue;
         planned.add(k);
         plan[action].push([x, y]);
@@ -187,6 +188,7 @@ export function applyAuto(g: Game, cx: number, cy: number, visited?: Set<string>
   }
   if (outOfSeed) g.events.push({ type: 'out_of_seed' });
   if (count > 0) g.events.push({ type: 'farm_action', source: 'player', count });
+  if (count > 0) tickTutorial(g); // §3.6: Grandma moves on right away, not on the next tick
   return count;
 }
 
@@ -219,6 +221,7 @@ export function sell(g: Game, v: VarietyId, amount: number | 'all'): Num {
   g.state.lifetime.coinsEarned = g.state.lifetime.coinsEarned.add(coins);
   recordEarnings(g.state, coins.toNumber(), 0);
   g.events.push({ type: 'sell', variety: v, amount: n, coins });
+  tickTutorial(g);
   return n;
 }
 

@@ -29,6 +29,31 @@ export function TopBar() {
   const rates = currentRates(s);
   const nf = s.settings.numberFormat;
 
+  // §3.6: during the tutorial the top bar shows potatoes only, and coins once the player has some.
+  if (!s.tutorialDone) {
+    const showCoins = s.coins.gt(0) || s.run.coinsEarned.gt(0);
+    return (
+      <header class="topbar">
+        <div class="counter" title="Potatoes">
+          <span class="icon">
+            <Icon name="potato" />
+          </span>
+          <span class="value">{fmt(totalPotatoes)}</span>
+        </div>
+        {showCoins && (
+          <div class="counter" title="Coins">
+            <span class="icon coin-icon">
+              <Icon name="coin" />
+              {sparkle > 0 && <span key={sparkle} class="sparkle" />}
+            </span>
+            <span class="value">{fmt(s.coins)}</span>
+          </div>
+        )}
+        <div class="spacer" />
+      </header>
+    );
+  }
+
   return (
     <header class="topbar">
       <div class="counter" title="Potatoes (per second, 10 s average)">

@@ -81,6 +81,9 @@ export function newGameState(seed: number, now = 0): GameState {
     tractor: null,
     channels: [],
     cropDuster: { timer: 0, col: 0 },
+    // §3.6: the standard new state has no tutorial (the bot and tests start here); new players get beginTutorial().
+    tutorialStep: 7,
+    tutorialDone: true,
   };
   startRun(state, seed);
   return state;

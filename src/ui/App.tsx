@@ -13,6 +13,9 @@ import { RetireDialog, RetirementParty } from './RetireScreens';
 import { SkillTree } from './SkillTree';
 import { partyOpen } from './uiSignals';
 import { useGame } from './hooks';
+import { TutorialGuide } from './Tutorial';
+import { osReduceMotion } from '../game/uiState';
+import { TUTORIAL_STEPS } from '../core/tutorial';
 
 export function App() {
   const host = useRef<HTMLDivElement>(null);
@@ -30,8 +33,12 @@ export function App() {
     });
   }, []);
 
+  const s = g.state;
+  const rm = osReduceMotion.value || s.settings.reduceMotion;
+  // §3.6: in the Market / Upgrades steps the field is dimmed; only the panel target takes input.
+  const dimField = !s.tutorialDone && s.tutorialStep >= TUTORIAL_STEPS.sell;
   return (
-    <div class="app">
+    <div class={`app ${s.tutorialDone ? '' : 'tutorial'} ${dimField ? 'tut-dim-field' : ''} ${rm ? 'reduce-motion' : ''}`}>
       <TopBar />
       <div class="main">
         <div class="field-host" ref={host} />
@@ -40,6 +47,7 @@ export function App() {
       <ToolBar />
       <Toasts />
       <PlotTooltip />
+      <TutorialGuide />
       <RetireDialog />
       {g.state.phase === 'betweenRuns' && !partyOpen.value && <SkillTree between onClose={() => {}} />}
       <RetirementParty onContinue={() => {}} />

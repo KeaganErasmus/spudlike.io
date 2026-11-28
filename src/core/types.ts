@@ -243,6 +243,9 @@ export interface GameState {
   channels: Channel[];
   /** §6.3 Crop-Duster Plane: time since the last pass and the next column (absolute x). */
   cropDuster: { timer: number; col: number };
+  /** §3.6 (v1.7) first-time tutorial: current step (1–7) and whether it's finished or skipped. */
+  tutorialStep: number;
+  tutorialDone: boolean;
 }
 
 /** Events emitted by the core for juice, toasts and (later) audio (§11). */
@@ -268,6 +271,8 @@ export type GameEvent =
    * `source` tells a player action from automation (farmhands); audio plays only for 'player'.
    */
   | { type: 'farm_action'; source: 'player' | 'auto'; count: number }
-  | { type: 'field_grew'; size: number };
+  | { type: 'field_grew'; size: number }
+  | { type: 'tutorial_step'; step: number }
+  | { type: 'tutorial_done'; skipped: boolean };
 
 export type Action = 'plant' | 'water' | 'harvest';

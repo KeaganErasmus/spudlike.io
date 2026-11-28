@@ -3,6 +3,7 @@
 import { signal } from '@preact/signals';
 import { BALANCE } from '../data/balance';
 import { createGame, drainEvents, newGameState, refreshStats, type Game } from '../core/game';
+import { beginTutorial } from '../core/tutorial';
 import { randomSeed } from '../core/rng';
 import { deserialize, serialize } from '../core/save';
 import { fastForward, tick } from '../core/tick';
@@ -93,7 +94,7 @@ export class Driver {
       }
     }
     if (main) this.startupToast = 'Your save could not be read, so a new farm was started. The old save was kept.';
-    return createGame(newGameState(randomSeed(), Date.now()));
+    return createGame(beginTutorial(newGameState(randomSeed(), Date.now())));
   }
 
   /** Used by the error screen: switch to the backup save (or a fresh game), keeping the current save. */
@@ -174,6 +175,8 @@ export class Driver {
       // §12.5 / §5.1a step 6: save immediately on purchases, Retire and Start New Farm.
       if (e.type === 'buy' || e.type === 'skill_bought' || e.type === 'retire' || e.type === 'new_farm') purchase = true;
       if (e.type === 'unlock' && e.what.startsWith('ring')) this.bus.emit({ type: 'toast', text: `A new ring of the Skill Tree is revealed!`, kind: 'good' });
+      if (e.type === 'tutorial_done' && !e.skipped)
+        this.bus.emit({ type: 'toast', text: "Grandma sent 3 potatoes. Go on, dear, you've got this.", kind: 'good' });
       if (e.type === 'grandma') this.bus.emit({ type: 'toast', text: 'Grandma sent a potato. She believes in you.', kind: 'good' });
     }
     this.revision.value++;
@@ -215,7 +218,7 @@ export class Driver {
     } catch {
       /* ignore */
     }
-    this.replaceState(newGameState(randomSeed(), Date.now()));
+    this.replaceState(beginTutorial(newGameState(randomSeed(), Date.now()))); // §3.6: a hard reset replays the tutorial
   }
 
   /** Debug: advance N seconds in coarse steps. */

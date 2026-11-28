@@ -8,7 +8,7 @@ import { useGame } from './hooks';
 export function PlotTooltip() {
   const g = useGame();
   const h = hover.value;
-  if (!h) return null;
+  if (!h || !g.state.tutorialDone) return null; // §3.6: no tooltips during the tutorial
   const p = getPlot(g.state.field, h.x, h.y);
   if (!p) return null;
 

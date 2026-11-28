@@ -25,6 +25,7 @@ export class Sfx {
     window.addEventListener('keydown', unlock, { capture: true });
     this.driver.bus.on((e) => {
       if (e.type === 'farm_action' && e.source === 'player') this.playClick();
+      if (e.type === 'tutorial_done' && !e.skipped) this.playRustle(); // §3.6 the weeds clear
     });
   }
 
@@ -59,6 +60,31 @@ export class Sfx {
     src.buffer = this.click;
     src.playbackRate.value = 1 + (Math.random() * 2 - 1) * PITCH_VARIATION;
     src.connect(this.gain);
+    src.start();
+  }
+
+  /** §3.6: a soft rustle/poof (band-passed noise, ~0.35 s), synthesised so it needs no asset. */
+  private playRustle(): void {
+    const st = this.driver.game.state.settings;
+    if (st.sfxMuted || st.sfxVolume <= 0) return;
+    this.ensureContext();
+    const ctx = this.ctx;
+    if (!ctx || !this.gain) return;
+    if (ctx.state === 'suspended') void ctx.resume();
+    this.gain.gain.value = Math.max(0, Math.min(1, st.sfxVolume));
+    const len = Math.floor(ctx.sampleRate * 0.35);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 2;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 1800;
+    bp.Q.value = 0.8;
+    const env = ctx.createGain();
+    env.gain.value = 0.5;
+    src.connect(bp).connect(env).connect(this.gain);
     src.start();
   }
 

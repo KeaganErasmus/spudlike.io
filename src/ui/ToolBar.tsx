@@ -20,7 +20,7 @@ export function ToolBar() {
   // §3.4 v1.6: only placeables you own (plus the seed selector once varieties exist); nothing to show → no bar.
   const owned = PLACEABLES.filter((p) => p.owned(g) > 0);
   const showSeeds = s.unlockedVarieties.length >= 2;
-  if (owned.length === 0 && !showSeeds) return null;
+  if (!s.tutorialDone || (owned.length === 0 && !showSeeds)) return null; // §3.6: hidden during the tutorial
   return (
     <footer class="toolbar">
       <div class="tools">

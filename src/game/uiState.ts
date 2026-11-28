@@ -18,5 +18,13 @@ export const osReduceMotion = signal(
 /** §4.5 / §4.7: what the next click places (null = farming). */
 export type PlaceMode = 'sprinkler' | 'channel' | 'scarecrow';
 export const placeMode = signal<PlaceMode | null>(null);
+/** §3.6 tutorial: the centre plot's on-screen box (client px), published by the field renderer for Grandma's bubble. */
+export interface TutorialAnchor {
+  x: number; // centre
+  y: number;
+  size: number; // tile side
+}
+export const tutorialAnchor = signal<TutorialAnchor | null>(null);
+
 /** §4.7.2 orientation for placing a channel (wheel or R switches). */
 export const channelOrient = signal<'h' | 'v'>('h');

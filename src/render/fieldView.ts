@@ -11,7 +11,8 @@ import { HoldSession, holdRepeatInterval } from '../core/hold';
 import type { Plot } from '../core/types';
 import type { Driver } from '../game/driver';
 import type { BusEvent } from '../game/bus';
-import { channelOrient, hover, osReduceMotion, placeMode } from '../game/uiState';
+import { channelOrient, hover, osReduceMotion, placeMode, tutorialAnchor } from '../game/uiState';
+import { tutorialAcceptsPlot, tutorialPlot } from '../core/tutorial';
 import { moveSprinkler, placeSprinkler, sprinklersInHand } from '../core/automation';
 import {
   channelsInHand,
@@ -135,6 +136,10 @@ export class FieldView {
   private tileLayer = new Container();
   private overlay = new Graphics();
   private fxLayer = new Container();
+  /** §3.6 tutorial: overgrown weeds over every tile except the centre, and their clearing "poof". */
+  private weedLayer = new Container();
+  private weedKey = '';
+  private weedClear: { start: number } | null = null;
   private tiles = new Map<string, TileView>();
   private floaters: Floater[] = [];
   private layoutKey = '';
@@ -190,7 +195,7 @@ export class FieldView {
     });
     this.host.appendChild(this.app.canvas);
     this.app.canvas.style.touchAction = 'none';
-    this.world.addChild(this.tileLayer, this.channelLayer, this.overlay, this.handLayer, this.vehicleLayer, this.fxLayer);
+    this.world.addChild(this.tileLayer, this.weedLayer, this.channelLayer, this.overlay, this.handLayer, this.vehicleLayer, this.fxLayer);
     this.app.stage.addChild(this.world);
     this.bindInput();
     this.driver.bus.on((e) => this.onEvent(e));
@@ -467,6 +472,8 @@ export class FieldView {
       this.drawCoverage(at[0], at[1], true, BALANCE.automation2.scarecrowRadius);
       return;
     }
+    // §3.6: during the tutorial only the target plot shows a brush.
+    if (!tutorialAcceptsPlot(g.state, at[0], at[1])) return;
     // §3.4 v1.6: farming is always Auto; hover shows the largest of the three brushes.
     const level = largestBrushLevel(g);
     if (level === 0 && !autoActionFor(here)) {
@@ -519,6 +526,8 @@ export class FieldView {
         tv.cropLayer.scale.set(sx, sy);
       }
     }
+    this.drawWeeds(now, rm);
+    this.publishTutorialAnchor();
     this.drawChannels();
     this.drawOverlay();
     this.drawHands(now, rm);
@@ -538,6 +547,73 @@ export class FieldView {
       if (!rm) fl.text.y += fl.vy;
       fl.text.alpha = t < 0.6 ? 1 : 1 - (t - 0.6) / 0.4;
     }
+  }
+
+  // ───────────── §3.6 tutorial ─────────────
+
+  /** Long grass and weeds over the 8 locked tiles; on finish they rustle away (scale up + fade, ~450 ms). */
+  private drawWeeds(now: number, rm: boolean): void {
+    const s = this.driver.game.state;
+    if (this.weedClear) {
+      const t = (now - this.weedClear.start) / 450;
+      if (rm || t >= 1) {
+        this.weedLayer.removeChildren().forEach((c) => c.destroy());
+        this.weedClear = null;
+        this.weedKey = '';
+      } else {
+        for (const c of this.weedLayer.children) {
+          c.alpha = 1 - t;
+          c.scale.set(1 + 0.35 * t);
+        }
+      }
+      return;
+    }
+    const want = s.tutorialDone ? '' : this.layoutKey;
+    if (want === this.weedKey) return;
+    this.weedKey = want;
+    this.weedLayer.removeChildren().forEach((c) => c.destroy());
+    if (!want) return;
+    const f = s.field;
+    const [cx, cy] = tutorialPlot(s);
+    const h = T / 2 - 1.5;
+    for (let y = f.minY; y < f.minY + f.size; y++)
+      for (let x = f.minX; x < f.minX + f.size; x++) {
+        if (x === cx && y === cy) continue;
+        const w = new Graphics();
+        w.position.set(...this.plotCentreLocal(x, y));
+        w.roundRect(-h, -h, h * 2, h * 2, 6).fill(shade(0x3f6b2c, 0.9 + noise(x, y) * 0.2));
+        // tufts of long grass
+        for (let i = 0; i < 9; i++) {
+          const bx = -h + 5 + ((noise(x * 7 + i, y * 3) * (h * 2 - 10)) | 0);
+          const by = -h + 10 + ((noise(x * 5, y * 11 + i) * (h * 2 - 12)) | 0);
+          const lean = (noise(x + i, y - i) - 0.5) * 8;
+          const col = i % 3 === 0 ? 0x88b04b : i % 3 === 1 ? 0x5e8f3a : 0x4d7a30;
+          w.moveTo(bx, by).lineTo(bx + lean, by - 9 - noise(i, x + y) * 6).stroke({ width: 2, color: col });
+          w.moveTo(bx + 2, by).lineTo(bx + 2 - lean * 0.6, by - 7).stroke({ width: 1.5, color: col });
+        }
+        this.weedLayer.addChild(w);
+      }
+  }
+
+  /** Tell the DOM where the tutorial's plot is on screen (only when it moves). */
+  private lastAnchor = '';
+  private publishTutorialAnchor(): void {
+    const s = this.driver.game.state;
+    if (s.tutorialDone) {
+      if (this.lastAnchor) {
+        this.lastAnchor = '';
+        tutorialAnchor.value = null;
+      }
+      return;
+    }
+    const rect = this.app.canvas.getBoundingClientRect();
+    const sc = this.world.scale.x;
+    const [lx, ly] = this.plotCentreLocal(...tutorialPlot(s));
+    const a = { x: rect.left + this.world.position.x + lx * sc, y: rect.top + this.world.position.y + ly * sc, size: T * sc };
+    const k = `${Math.round(a.x)},${Math.round(a.y)},${Math.round(a.size)}`;
+    if (k === this.lastAnchor) return;
+    this.lastAnchor = k;
+    tutorialAnchor.value = a;
   }
 
   private drawHands(now: number, rm: boolean): void {
@@ -831,6 +907,9 @@ export class FieldView {
         }
         break;
       }
+      case 'tutorial_done':
+        if (this.weedLayer.children.length > 0) this.weedClear = { start: now };
+        break;
       case 'duster_pass':
         if (!this.reduceMotion) this.spawnPlane(e.x);
         break;

@@ -909,3 +909,109 @@ button.big {
   vertical-align: -0.2em;
   object-fit: contain;
 }
+
+/* ───────── §3.6 first-time tutorial ───────── */
+.tutorial-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 20;
+}
+.grandma-bubble {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  max-width: 280px;
+  padding: 10px 12px;
+  background: var(--panel);
+  color: var(--ink);
+  border-radius: 14px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  font-size: 14px;
+  line-height: 1.35;
+}
+.tutorial-layer .grandma-bubble {
+  position: absolute;
+  pointer-events: auto;
+}
+.grandma-bubble p {
+  margin: 0 0 6px;
+}
+.grandma-bubble.in-panel {
+  max-width: none;
+  margin-bottom: 10px;
+}
+.grandma-face {
+  font-size: 26px;
+  line-height: 1;
+}
+.skip-tutorial {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--ink);
+  opacity: 0.6;
+  font-size: 12px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.skip-tutorial:hover {
+  opacity: 1;
+}
+.tut-ring {
+  position: absolute;
+  border: 3px solid var(--accent);
+  border-radius: 12px;
+  box-shadow: 0 0 0 4px rgba(226, 162, 59, 0.3);
+  animation: tut-pulse 1.2s ease-in-out infinite;
+}
+.tut-arrow {
+  position: absolute;
+  color: var(--accent);
+  font-size: 28px;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.4);
+  animation: tut-bounce 0.9s ease-in-out infinite;
+}
+.tut-target-wrap {
+  position: relative;
+  display: inline-block;
+  margin-top: 26px;
+}
+.tut-target-wrap .tut-arrow.inline {
+  top: -32px;
+  left: 50%;
+  margin-left: -10px;
+  font-size: 22px;
+}
+.tut-target {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+  animation: tut-pulse 1.2s ease-in-out infinite;
+}
+.app.tut-dim-field .field-host {
+  filter: brightness(0.55) saturate(0.7);
+  pointer-events: none;
+}
+.app.reduce-motion .tut-ring,
+.app.reduce-motion .tut-arrow,
+.app.reduce-motion .tut-target {
+  animation: none;
+}
+@keyframes tut-bounce {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+@keyframes tut-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 4px rgba(226, 162, 59, 0.3);
+  }
+  50% {
+    box-shadow: 0 0 0 9px rgba(226, 162, 59, 0.12);
+  }
+}

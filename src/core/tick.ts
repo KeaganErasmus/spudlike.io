@@ -6,6 +6,8 @@ import { ONE } from './num';
 import { tickRates } from './rates';
 import { tickAutoSell, tickFarmhands, waterAroundSprinklers } from './automation';
 import { tickCropDuster, tickTractor, waterChannels } from './automation2';
+import { BALANCE } from '../data/balance';
+import { tickTutorial } from './tutorial';
 
 export function tick(g: Game, dt: number): void {
   const s = g.state;
@@ -22,7 +24,9 @@ export function tick(g: Game, dt: number): void {
     if (p.kind !== 'crop') continue;
     anyPlanted = true;
     if (p.progress >= 1) continue;
-    const growTime = g.stats.growTime * VARIETIES[p.variety].growTimeMult;
+    // §3.6: the tutorial crop grows in tutorialGrowTime.
+    const base = s.tutorialDone ? g.stats.growTime : BALANCE.tutorial.tutorialGrowTime;
+    const growTime = base * VARIETIES[p.variety].growTimeMult;
     const speed = p.watered ? 1 : g.stats.dryGrowthMultiplier;
     const next = p.progress + (dt * speed) / growTime;
     // Snap tiny float error so a 12 s crop is Ready after exactly 12 s of ticks.
@@ -37,11 +41,12 @@ export function tick(g: Game, dt: number): void {
   tickCropDuster(g, dt);
   tickAutoSell(g, dt);
 
-  // §3.5 Grandma: no whole potatoes, nothing planted, can't afford a seed potato.
-  if (!anyPlanted && s.coins.lt(g.stats.seedPotatoCost) && VARIETY_IDS.every((v) => s.potatoes[v].lt(1))) {
+  // §3.5 Grandma: no whole potatoes, nothing planted, can't afford a seed potato. Not during the tutorial (§3.6).
+  if (s.tutorialDone && !anyPlanted && s.coins.lt(g.stats.seedPotatoCost) && VARIETY_IDS.every((v) => s.potatoes[v].lt(1))) {
     s.potatoes[DEFAULT_VARIETY] = s.potatoes[DEFAULT_VARIETY].add(ONE);
     g.events.push({ type: 'grandma' });
   }
+  tickTutorial(g);
 }
 
 /** Advance by `seconds` using coarse steps (debug skip; later offline progress). */
